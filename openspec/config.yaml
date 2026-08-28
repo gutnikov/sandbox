@@ -1,0 +1,49 @@
+schema: spec-driven
+
+# Project context (optional)
+# This is shown to AI when creating artifacts.
+# Add your tech stack, conventions, style guides, domain knowledge, etc.
+# Example:
+#   context: |
+#     Tech stack: TypeScript, React, Node.js
+#     We use conventional commits
+#     Domain: e-commerce platform
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always include a "Non-goals" section
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
+
+context: |
+  Product: zerotomvp.xyz - one click turns an idea into a running sandbox on the
+  user's OWN provider accounts (GitHub repo, Supabase storage, Railway hosting,
+  Cloudflare domain). The platform never hosts user apps itself; it orchestrates
+  the user's accounts over OAuth.
+  Platform stack: React + TanStack (Router/Query) + Vite + shadcn/ui on the front,
+  Node + TypeScript API, PostgreSQL (Drizzle) for state and for the job queue.
+  Delivery pipeline for a sandbox: GitHub Actions builds a Docker image, pushes it
+  to GHCR, then triggers a Railway redeploy of that image.
+  Conventions: kebab-case capability paths, English artifacts, conventional commits.
+
+rules:
+  proposal:
+    - Always include a "Non-goals" section
+  design:
+    - Record provider API constraints (auth type, rate limits, async provisioning) explicitly

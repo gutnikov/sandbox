@@ -1,0 +1,110 @@
+# Provider API notes
+
+Facts verified against the real APIs, not read off a blog post. Date of verification in each
+section. Design rationale lives in `openspec/changes/zerotomvp-sandbox-mvp/design.md`; this file
+is the lookup table while implementing the adapters.
+
+## GitHub (verified 2026-08-28)
+
+- App type: **OAuth App** (classic). GitHub App installation tokens cannot create a repository
+  owned by a user, and forking a public template cannot produce a private repo.
+- Authorize `https://github.com/login/oauth/authorize`, token `https://github.com/login/oauth/access_token`
+  (send `Accept: application/json`, client secret in the body). No PKCE.
+- Scopes granted in the probe: `repo, read:packages, read:user`. Access token does not expire and
+  no refresh token is issued.
+- One OAuth App carries exactly one callback URL, so dev and prod need separate apps.
+
+### GHCR as a registry credential
+
+The user's OAuth access token works as a GHCR password, which is what lets Railway pull the
+sandbox's private image (design decision 6):
+
+| check                                                                      | result                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------- |
+| `docker login ghcr.io -u <login> --password-stdin`                         | Login Succeeded                                   |
+| `GET /user/packages?package_type=container`                                | 200                                               |
+| `GET /v2/<owner>/<pkg>/tags/list` with a pull-scoped token derived from it | 200, tags returned, package `visibility: private` |
+| same call anonymously                                                      | 403 `DENIED`                                      |
+
+## Railway (verified 2026-08-28)
+
+- OIDC discovery: `https://backboard.railway.com/oauth/.well-known/openid-configuration`.
+- Authorize `/oauth/auth`, token `/oauth/token`, userinfo `/oauth/me`, all on
+  `https://backboard.railway.com`. PKCE S256 supported; `client_secret_basic` accepted.
+- Scopes supported: `openid email profile offline_access workspace:admin workspace:member
+workspace:viewer project:admin project:member project:viewer notifications ssh_keys`.
+- Probe with `openid offline_access workspace:admin` returned scope `openid workspace:admin`,
+  a refresh token, and `expires_in: 3600`. `/oauth/me` returns only `sub` unless `profile`/`email`
+  are requested.
+- GraphQL: single endpoint `https://backboard.railway.com/graphql/v2`, 145 root queries and
+  232 mutations reachable with the OAuth token. Rate limits by plan: Hobby 1000 req/h and 10 req/s.
+
+Mutations and input shapes needed by the hosting steps (`!` marks required):
+
+| operation                    | mutation                                                                   | input                                                                                                                                                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| create project               | `projectCreate`                                                            | `ProjectCreateInput`: `name`, `workspaceId`, `defaultEnvironmentName`, `description`, `isPublic`, `repo`, `runtime`, `prDeploys`, `isMonorepo`                                                           |
+| create service from an image | `serviceCreate`                                                            | `ServiceCreateInput`: `projectId!`, `environmentId`, `name`, `source` (`ServiceSourceInput`: `image` or `repo`), `registryCredentials`, `variables`, `branch`, `icon`, `templateId`, `templateServiceId` |
+| set variables                | `variableCollectionUpsert`                                                 | `VariableCollectionUpsertInput`: `projectId!`, `environmentId!`, `variables!`, `serviceId`, `replace`, `skipDeploys`                                                                                     |
+| temporary public URL         | `serviceDomainCreate`                                                      | `ServiceDomainCreateInput`: `serviceId!`, `environmentId!`, `targetPort`                                                                                                                                 |
+| bind custom domain           | `customDomainCreate`                                                       | `CustomDomainCreateInput`: `domain!`, `projectId!`, `environmentId!`, `serviceId!`, `targetPort`                                                                                                         |
+| redeploy                     | `serviceInstanceRedeploy`, `serviceInstanceDeployV2`, `deploymentRedeploy` | to be pinned when the deploy webhook is built                                                                                                                                                            |
+
+`ServiceCreateInput` taking both `source.image` and `registryCredentials` is what makes the
+"GitHub Actions builds, Railway runs the image" pipeline work without Railway touching the repo.
+
+## Supabase (verified 2026-08-28)
+
+- Authorize `https://api.supabase.com/v1/oauth/authorize`, token `POST https://api.supabase.com/v1/oauth/token`
+  with `client_secret_basic` and PKCE.
+- Scopes are fixed on the OAuth app at registration and are **not** sent in the authorize request;
+  the token response reports no `scope` at all. A missing scope surfaces only when an endpoint is
+  called: `{"message": "OAuth token missing required scopes (projects_read) for GET /v1/projects"}`.
+- Scopes the sandbox flow needs, by resource: **Organizations** read (list orgs), **Projects**
+  read + write (create the project, poll until healthy), **Secrets** read (project API keys),
+  **Storage** read + write (buckets). No single scope covers them.
+- Scopes can be edited after the app is created, but every existing user must re-authorize.
+- Access token lives **86400 s** (24 h) and a refresh token is issued - far more forgiving than
+  Railway's hour.
+- `GET /v1/projects/{ref}/api-keys` returns both the legacy pair (`anon`, `service_role`) and the
+  current pair (`publishable`, `secret`), so the platform can hand the sandbox its storage
+  credentials without the user copying anything.
+- **Buckets: read yes, write no.** `GET /v1/projects/{ref}/storage/buckets` answers 200, but `POST`
+  to the same path is 404 `Cannot POST`. Bucket creation goes to the project's own Storage API
+  (`https://{ref}.supabase.co/storage/v1/bucket`) authenticated with the secret key read above.
+- Project creation is asynchronous; the project must report `ACTIVE_HEALTHY` before it is usable.
+
+## Cloudflare (verified 2026-08-28, partial)
+
+- Discovery: `https://dash.cloudflare.com/.well-known/openid-configuration`.
+- Authorize `/oauth2/auth`, token `/oauth2/token`, userinfo `/oauth2/userinfo`, revoke `/oauth2/revoke`,
+  all on `https://dash.cloudflare.com`. PKCE S256, `client_secret_basic`.
+- Discovery advertises only `openid offline_access offline`, which is misleading: a client may
+  request **only** the scopes it was registered with, and the resource scopes are named after the
+  dashboard checkboxes with `Read` -> `.read` and `Edit` -> `.write`. Probed by hand against the
+  authorize endpoint (an invalid scope is refused before consent, so no browser is needed):
+
+  | scope                                                            | result                                           |
+  | ---------------------------------------------------------------- | ------------------------------------------------ |
+  | `zone.read`, `dns.read`, `dns.write`                             | accepted - this is the working set               |
+  | `zone.write`                                                     | refused: Zone Edit was not granted to the client |
+  | `openid`, `offline_access`                                       | refused: the client was not registered with them |
+  | `dns.edit`, `dns_records.edit`, `com.cloudflare.*`, `#zone:read` | not the naming Cloudflare uses                   |
+
+  Watch out when probing: `state` shorter than 8 characters fails with a state error _before_ the
+  scope is validated, which reads like a scope rejection.
+
+- `offline_access` is not in the dashboard's scope picker at all - it comes from the client's own
+  configuration on the first wizard step. Once enabled there, the working request is
+  `zone.read dns.read dns.write offline_access`.
+- OAuth clients are editable after creation (name, scopes, grant types); only the verified publisher
+  domain and the switch to public visibility are permanent.
+- One `DNS: Edit` checkbox expands into two scopes (`dns.write` and `dns.read`), so the client
+  carries three scopes for two checked rows.
+- Clients are private until the publisher domain is verified by TXT record; going public is permanent.
+- Probe with `zone.read dns.read dns.write offline_access`: all four granted, refresh token issued,
+  `expires_in: 3600`, `token_type: bearer`, and `GET /client/v4/zones` returns the account's zones.
+- Gotcha unrelated to OAuth: the consent form itself is behind Cloudflare's own bot protection. In a
+  browser with strict tracking protection or an ad blocker, `GET /oauth/consent-form/api/consent`
+  answers 403 with the "Just a moment..." interstitial and the page shows only
+  "Application authorization failed". Retrying in a clean browser profile works.

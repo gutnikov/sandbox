@@ -1,0 +1,6 @@
+schema: spec-driven
+created: 2026-08-28
+goal: A user clicks Create sandbox on zerotomvp.xyz, authorizes GitHub, gets a
+  repo from a template, then from the project page connects Supabase, Railway
+  and Cloudflare so the GitHub-built app is deployed to Railway, reachable at
+  their domain, and can access their Supabase storage
