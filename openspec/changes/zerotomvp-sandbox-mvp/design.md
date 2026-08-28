@@ -44,13 +44,15 @@ pnpm workspaces: `apps/web` (React + TanStack Router + TanStack Query + shadcn/u
 
 *Cost:* the `repo` scope is all-or-nothing across the user's repositories, which is more access than the product needs. Mitigated by disclosing exactly what will be created before the redirect (`specs/provider-connections`), encrypting the token, and offering disconnect that deletes it. Requested scopes: `repo` (create the private repo and write Actions secrets), `read:packages` (see decision 6), `read:user` (identity).
 
-### 3. Durable step machine in Postgres, jobs on pg-boss
+### 3. Durable step machine in Postgres, and the step table is the queue
 
-Each sandbox owns a row per provisioning step (`github_repo`, `supabase_project`, `supabase_bucket`, `railway_service`, `railway_variables`, `cloudflare_dns`, `domain_verify`, `first_deploy`) with a state, an attempt count, a `next_attempt_at`, the provider resource reference, and the last error rendered for a human. Steps are executed by pg-boss workers against the same Postgres; the HTTP request only enqueues.
+Each sandbox owns a row per provisioning step (`github_repo`, `supabase_project`, `supabase_bucket`, `railway_service`, `railway_variables`, `cloudflare_dns`, `domain_verify`, `first_deploy`) with a state, an attempt count, a `next_attempt_at`, the provider resource reference, and the last error rendered for a human. A worker claims one runnable row at a time with `FOR UPDATE SKIP LOCKED`; the HTTP request only creates the rows.
+
+Implemented without pg-boss, which the first draft of this decision assumed: the step table already carries state, attempt and next-attempt time, so a job queue beside it would be a second copy of the same information and a second schema to reason about. `SKIP LOCKED` gives the one property the queue was wanted for - two workers never run the same step.
 
 *Why:* the specs demand resumability across page reloads and multi-minute provider waits (`specs/project-workspace`, `specs/supabase-storage-provisioning`). Doing this inside a request handler cannot survive a refresh; doing it in memory cannot survive a deploy. Postgres is already required for application state, so the queue adds no infrastructure.
 
-*Alternatives:* Temporal or Inngest - correct tools, disproportionate for eight steps and one process. Redis + BullMQ - a second datastore for no gain at this size.
+*Alternatives:* Temporal or Inngest - correct tools, disproportionate for eight steps and one process. Redis + BullMQ - a second datastore for no gain at this size. pg-boss - see above.
 
 ### 4. Idempotency by reconciliation, because no provider offers idempotency keys
 

@@ -11,6 +11,7 @@ import {
   revokeSession,
 } from '../auth/sessions.js';
 import { upsertGithubUser } from '../domain/users.js';
+import { ensureSandbox } from '../domain/sandboxes.js';
 import {
   consumeAuthorization,
   startAuthorization,
@@ -158,6 +159,13 @@ export function authRoutes(services: Services): Hono<AppEnv> {
     }
 
     const result = await completeConnection(services, { userId, provider, tokens, account });
+
+    // The sandbox exists from the moment the account does, so the project page has steps to show
+    // and the runner has work to claim.
+    if (provider === 'github' && result.ok) {
+      await ensureSandbox(db, { userId, login: account.label });
+    }
+
     const destination = consumed.redirectTo ?? '/';
 
     return c.redirect(result.ok ? back(destination) : back(destination, { error: result.message }));

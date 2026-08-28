@@ -12,6 +12,7 @@ import { healthRoutes } from './routes/health.js';
 import { authRoutes } from './routes/auth.js';
 import { sessionRoutes } from './routes/session.js';
 import { connectionRoutes } from './routes/connections.js';
+import { sandboxRoutes } from './routes/sandbox.js';
 
 export interface AppEnv {
   Variables: {
@@ -47,6 +48,7 @@ export function buildServer({ config, services: overrides = {} }: AppDeps): Hono
   app.route('/api/auth', authRoutes(services));
   app.route('/api/session', sessionRoutes(services));
   app.route('/api/connections', connectionRoutes(services));
+  app.route('/api/sandbox', sandboxRoutes(services));
 
   app.notFound((c) =>
     c.req.path.startsWith('/api/') ? c.json({ error: 'not_found' }, 404) : c.notFound(),

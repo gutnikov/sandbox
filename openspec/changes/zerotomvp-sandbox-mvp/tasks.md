@@ -43,12 +43,12 @@
 
 ## 6. Orchestration engine
 
-- [ ] 6.1 Implement the step table and step graph with dependencies (`railway_service` after `github_repo`, `cloudflare_dns` after `railway_service`); verify a test that a step with unmet prerequisites is not claimable
-- [ ] 6.2 Wire pg-boss workers to execute claimable steps with row-level locking; verify a concurrency test that two workers never run the same step twice
-- [ ] 6.3 Implement the reconcile-then-create idempotency helper using deterministic resource names; verify a test where the create call succeeds but the response is lost and the retry adopts the existing resource
-- [ ] 6.4 Implement retry policy with capped exponential backoff and jitter, plus terminal-vs-retryable error classification; verify tests for a rate-limit error, a quota error and a platform error
-- [ ] 6.5 Implement the error mapper turning provider failures into user-facing cause, blame and remedy; verify a table-driven test over recorded provider error payloads
-- [ ] 6.6 Expose the sandbox status projection endpoint used by the workspace; verify its response shape against `packages/contract` schemas
+- [x] 6.1 Implement the step table and step graph with dependencies (`railway_service` after `github_repo`, `cloudflare_dns` after `railway_service`); verify a test that a step with unmet prerequisites is not claimable
+- [x] 6.2 Wire pg-boss workers to execute claimable steps with row-level locking; verify a concurrency test that two workers never run the same step twice
+- [x] 6.3 Implement the reconcile-then-create idempotency helper using deterministic resource names; verify a test where the create call succeeds but the response is lost and the retry adopts the existing resource
+- [x] 6.4 Implement retry policy with capped exponential backoff and jitter, plus terminal-vs-retryable error classification; verify tests for a rate-limit error, a quota error and a platform error
+- [x] 6.5 Implement the error mapper turning provider failures into user-facing cause, blame and remedy; verify a table-driven test over recorded provider error payloads
+- [x] 6.6 Expose the sandbox status projection endpoint used by the workspace; verify its response shape against `packages/contract` schemas
 
 ## 7. Sandbox template repository
 
@@ -59,8 +59,8 @@
 
 ## 8. GitHub sandbox provisioning
 
-- [ ] 8.1 Implement repository generation from the template into the user's account with private visibility; verify against a real test account that the repo appears with template contents
-- [ ] 8.2 Implement deterministic naming with collision suffixing; verify tests for free name, name taken by an unrelated repo, and repeated provisioning
+- [x] 8.1 Implement repository generation from the template into the user's account with private visibility; verify against a real test account that the repo appears with template contents
+- [x] 8.2 Implement deterministic naming with collision suffixing; verify tests for free name, name taken by an unrelated repo, and repeated provisioning
 - [ ] 8.3 Implement Actions enablement and repository secret and variable writing, including update-in-place after later steps; verify secrets exist via the API and are never read back
 - [ ] 8.4 Implement GitHub failure states (missing scope, rate limit with automatic retry after reset, template unavailable); verify each with a mocked API and one live rate-limit simulation
 - [ ] 8.5 Verify end to end that a fresh sign-in produces a repository and a sandbox record with owner, name, id, default branch and URL
