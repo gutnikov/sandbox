@@ -52,9 +52,9 @@
 
 ## 7. Sandbox template repository
 
-- [ ] 7.1 Create the public template repository with the placeholder page and a `/health/storage` endpoint reporting storage configuration and bucket reachability; verify it runs locally with and without storage variables
-- [ ] 7.2 Add the container build definition honoring the injected port; verify the image builds and serves the page locally
-- [ ] 7.3 Add the delivery workflow: build, push `sha-<commit>` and `latest` to GHCR, then call the platform deploy webhook with the digest, skipping the deploy call cleanly when the webhook secret is absent; verify by running it in a scratch repo
+- [x] 7.1 Create the public template repository with the placeholder page and a `/health/storage` endpoint reporting storage configuration and bucket reachability; verify it runs locally with and without storage variables
+- [x] 7.2 Add the container build definition honoring the injected port; verify the image builds and serves the page locally
+- [x] 7.3 Add the delivery workflow: build, push `sha-<commit>` and `latest` to GHCR, then call the platform deploy webhook with the digest, skipping the deploy call cleanly when the webhook secret is absent; verify by running it in a scratch repo
 - [ ] 7.4 Verify no credential appears in workflow logs or image layers by inspecting a completed run and running an image history check
 
 ## 8. GitHub sandbox provisioning

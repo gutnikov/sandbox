@@ -10,9 +10,21 @@ is the lookup table while implementing the adapters.
   owned by a user, and forking a public template cannot produce a private repo.
 - Authorize `https://github.com/login/oauth/authorize`, token `https://github.com/login/oauth/access_token`
   (send `Accept: application/json`, client secret in the body). No PKCE.
-- Scopes granted in the probe: `repo, read:packages, read:user`. Access token does not expire and
-  no refresh token is issued.
+- Scopes granted in the probe: `repo, read:packages, read:user`.
+- **Tokens expire.** An app created now has expiring user authorization on by default: the probe
+  received `expires_in: 28800` (8 h), `refresh_token_expires_in: 15897600` (~184 days), and the
+  refresh grant **rotates the refresh token** - the response's new refresh token must be stored or
+  the connection is lost at the next renewal. Verified by running the refresh grant against the
+  live endpoint. Older apps without that setting return no expiry and no refresh token, so both
+  shapes have to be handled.
+- The `workflow` scope is only needed to edit a workflow file; see below.
 - One OAuth App carries exactly one callback URL, so dev and prod need separate apps.
+- **The platform does not need the `workflow` scope.** Generating a repository from a template
+  copies `.github/workflows/*` server-side, so the sandbox gets its pipeline without the platform
+  ever writing a workflow file. Editing one over git or the API is refused without that scope
+  (`refusing to allow an OAuth App to create or update workflow ... without 'workflow' scope`),
+  which only matters when maintaining the template itself. Keep it out of the requested scopes:
+  it would let the platform change what runs in every user's CI.
 
 ### GHCR as a registry credential
 

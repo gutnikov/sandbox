@@ -35,8 +35,11 @@ const Env = z.object({
   CLOUDFLARE_CLIENT_ID: z.string().optional(),
   CLOUDFLARE_CLIENT_SECRET: z.string().optional(),
 
-  /** Template the sandbox repository is generated from. */
-  TEMPLATE_REPO: z.string().default('zerotomvp/sandbox-template'),
+  /** Template the sandbox repository is generated from, as `owner/name`. */
+  TEMPLATE_REPO: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/, 'TEMPLATE_REPO must look like owner/name')
+    .default('gutnikov/sandbox-template'),
 });
 
 export type Config = z.infer<typeof Env> & {

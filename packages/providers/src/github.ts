@@ -13,8 +13,13 @@ const API = 'https://api.github.com';
 
 /**
  * GitHub is an OAuth App rather than a GitHub App: only OAuth app tokens can generate a
- * repository from a template into a user's account (design.md decision 2). Its tokens do not
- * expire and it issues no refresh token.
+ * repository from a template into a user's account (design.md decision 2).
+ *
+ * Tokens expire when the app has expiring user authorization enabled, which is the default for
+ * apps created now: the access token lives 8 hours, the refresh token about 6 months, and the
+ * refresh token **rotates** on every use - storing the new one is not optional, losing it means
+ * the user has to reconnect. An older app without that setting returns neither an expiry nor a
+ * refresh token, which this adapter also handles.
  */
 export function createGithubAdapter({ fetch }: AdapterDeps): ProviderAdapter {
   return {
@@ -50,9 +55,21 @@ export function createGithubAdapter({ fetch }: AdapterDeps): ProviderAdapter {
       return toTokenSet('github', raw);
     },
 
-    async refresh() {
-      // GitHub OAuth app tokens do not expire, so a refresh means the token was revoked.
-      throw new ProviderHttpError('github', 400, 'github issues no refresh token');
+    async refresh(client, refreshToken) {
+      const response = await fetch(TOKEN, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({
+          client_id: client.clientId,
+          client_secret: client.clientSecret,
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken,
+        }),
+      });
+      return toTokenSet('github', (await response.json()) as RawTokenResponse);
     },
 
     async identify(accessToken) {

@@ -134,9 +134,34 @@ describe('token exchange', () => {
     ).rejects.toThrow(/supabase responded/);
   });
 
-  it('refuses to pretend GitHub can refresh', async () => {
-    const { registry } = registryWith(() => json({}));
-    await expect(registry.github.refresh(client, 'nope')).rejects.toThrow(/no refresh token/);
+  it('renews a GitHub token and keeps the rotated refresh token', async () => {
+    const { registry, fetchMock } = registryWith(() =>
+      json({
+        access_token: 'gho_new',
+        refresh_token: 'ghr_rotated',
+        expires_in: 28800,
+        scope: 'repo,read:user',
+      }),
+    );
+
+    const tokens = await registry.github.refresh(client, 'ghr_old');
+
+    expect(tokens.accessToken).toBe('gho_new');
+    // GitHub rotates the refresh token on every renewal; dropping it loses the connection.
+    expect(tokens.refreshToken).toBe('ghr_rotated');
+    expect(tokens.expiresAt).not.toBeNull();
+
+    const [, init] = fetchMock.mock.calls[0]!;
+    const body = String((init as RequestInit).body);
+    expect(body).toContain('grant_type=refresh_token');
+    expect(body).toContain('refresh_token=ghr_old');
+  });
+
+  it('accepts a GitHub app that issues no expiry at all', async () => {
+    const { registry } = registryWith(() => json({ access_token: 'gho_x', scope: 'repo' }));
+    const tokens = await registry.github.exchangeCode(client, { code: 'c', codeVerifier: 'v' });
+    expect(tokens.expiresAt).toBeNull();
+    expect(tokens.refreshToken).toBeNull();
   });
 });
 
