@@ -26,12 +26,12 @@
 
 ## 4. Provider connection framework
 
-- [ ] 4.1 Define the `ProviderAdapter` interface (authorize URL, code exchange, refresh, list targets, provision step, revoke) in `packages/providers`; verify all four adapters compile against it with stub implementations
-- [ ] 4.2 Implement the shared OAuth start endpoint with single-use state bound to the session plus PKCE where supported; verify tests for reused, unknown, expired and cross-session state values all reject the callback
-- [ ] 4.3 Implement the shared callback endpoint and the connection state machine (`not_connected`, `connecting`, `connected`, `needs_reconnect`, `disconnected`); verify transition tests including the connecting timeout
-- [ ] 4.4 Implement the token-refresh request wrapper: refresh on 401 and replay once, mark `needs_reconnect` on refresh failure and pause dependent steps; verify with a fake provider that expires tokens mid-call
-- [ ] 4.5 Implement per-provider, per-user rate limiting honoring `Retry-After` and GitHub reset headers; verify a test that a burst is spaced rather than rejected
-- [ ] 4.6 Implement disconnect (delete credentials, stop calls, keep resource references visible) and reconnect-account-mismatch refusal; verify both with tests asserting provisioned resource rows survive disconnect
+- [x] 4.1 Define the `ProviderAdapter` interface (authorize URL, code exchange, refresh, list targets, provision step, revoke) in `packages/providers`; verify all four adapters compile against it with stub implementations
+- [x] 4.2 Implement the shared OAuth start endpoint with single-use state bound to the session plus PKCE where supported; verify tests for reused, unknown, expired and cross-session state values all reject the callback
+- [x] 4.3 Implement the shared callback endpoint and the connection state machine (`not_connected`, `connecting`, `connected`, `needs_reconnect`, `disconnected`); verify transition tests including the connecting timeout
+- [x] 4.4 Implement the token-refresh request wrapper: refresh on 401 and replay once, mark `needs_reconnect` on refresh failure and pause dependent steps; verify with a fake provider that expires tokens mid-call
+- [x] 4.5 Implement per-provider, per-user rate limiting honoring `Retry-After` and GitHub reset headers; verify a test that a burst is spaced rather than rejected
+- [x] 4.6 Implement disconnect (delete credentials, stop calls, keep resource references visible) and reconnect-account-mismatch refusal; verify both with tests asserting provisioned resource rows survive disconnect
 - [ ] 4.7 Implement the consent preview payload listing what will be created per provider; verify the project page shows it before any redirect
 
 ## 5. Platform authentication
