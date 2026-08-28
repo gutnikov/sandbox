@@ -38,6 +38,12 @@ workspace:viewer project:admin project:member project:viewer notifications ssh_k
   are requested.
 - GraphQL: single endpoint `https://backboard.railway.com/graphql/v2`, 145 root queries and
   232 mutations reachable with the OAuth token. Rate limits by plan: Hobby 1000 req/h and 10 req/s.
+- **Listing workspaces requires the `profile` scope.** The only path to the workspace list is
+  `me { workspaces }`, and with `openid offline_access workspace:admin` alone every one of `me`,
+  `projects` and `externalWorkspaces` answers `Not Authorized`; `workspace(workspaceId)` needs an
+  id we would not have yet. Adding `profile email` to the request makes `me` readable and gives the
+  connection a real label instead of a placeholder. Introspection works regardless of scope, which
+  makes a scope problem look like a schema problem if you only test with introspection.
 
 Mutations and input shapes needed by the hosting steps (`!` marks required):
 

@@ -14,7 +14,7 @@ function fakeDb(execute: () => Promise<unknown>): Database {
 
 describe('health routes', () => {
   it('reports ok', async () => {
-    const app = buildServer({ config, db: fakeDb(async () => undefined) });
+    const app = buildServer({ config, services: { db: fakeDb(async () => undefined) } });
     const res = await app.request('/api/health');
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ status: 'ok' });
@@ -23,9 +23,11 @@ describe('health routes', () => {
   it('reports the database as unavailable when the query fails', async () => {
     const app = buildServer({
       config,
-      db: fakeDb(async () => {
-        throw new Error('connection refused');
-      }),
+      services: {
+        db: fakeDb(async () => {
+          throw new Error('connection refused');
+        }),
+      },
     });
     const res = await app.request('/api/health/db');
     expect(res.status).toBe(503);
@@ -33,7 +35,7 @@ describe('health routes', () => {
   });
 
   it('returns json 404 for unknown api routes', async () => {
-    const app = buildServer({ config, db: fakeDb(async () => undefined) });
+    const app = buildServer({ config, services: { db: fakeDb(async () => undefined) } });
     const res = await app.request('/api/nope');
     expect(res.status).toBe(404);
     await expect(res.json()).resolves.toEqual({ error: 'not_found' });
@@ -43,8 +45,10 @@ describe('health routes', () => {
     const error = vi.fn();
     const app = buildServer({
       config,
-      db: fakeDb(async () => undefined),
-      logger: { error, info: vi.fn(), debug: vi.fn() } as never,
+      services: {
+        db: fakeDb(async () => undefined),
+        log: { error, info: vi.fn(), debug: vi.fn() } as never,
+      },
     });
     app.get('/api/boom', () => {
       throw new Error('kaboom');

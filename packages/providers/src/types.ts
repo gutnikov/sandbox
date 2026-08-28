@@ -23,6 +23,8 @@ export interface ProviderAccount {
   ref: string;
   /** Human label for the provider card. */
   label: string;
+  /** Optional avatar, used when the provider also serves as the platform identity. */
+  avatarUrl?: string | null;
 }
 
 export interface AuthorizeParams {

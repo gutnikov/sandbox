@@ -32,7 +32,7 @@ export function createRailwayAdapter({ fetch }: AdapterDeps): ProviderAdapter {
 
   return {
     id: 'railway',
-    scopes: ['openid', 'offline_access', 'workspace:admin'],
+    scopes: ['openid', 'profile', 'email', 'offline_access', 'workspace:admin'],
     usesPkce: true,
     consentPreview: [
       'Create a Railway project, environment and service in the workspace you choose',
@@ -86,14 +86,21 @@ export function createRailwayAdapter({ fetch }: AdapterDeps): ProviderAdapter {
     },
 
     async checkAccess(accessToken) {
+      // Provisioning starts by listing the workspaces the user shared at consent, and that
+      // list hangs off `me` - which an OAuth token may only read with the `profile` scope.
       const response = await fetch(GRAPHQL, {
         method: 'POST',
         headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
         body: JSON.stringify({ query: '{ me { id } }' }),
       });
       if (!response.ok) return { ok: false, missing: 'workspace access' };
-      const body = (await response.json()) as { errors?: unknown[] };
-      return body.errors?.length ? { ok: false, missing: 'workspace access' } : { ok: true };
+      const body = (await response.json()) as { errors?: { message?: string }[] };
+      if (!body.errors?.length) return { ok: true };
+      const notAuthorized = body.errors.some((e) => /not authorized/i.test(e.message ?? ''));
+      return {
+        ok: false,
+        missing: notAuthorized ? 'profile and workspace access' : 'workspace access',
+      };
     },
   };
 }

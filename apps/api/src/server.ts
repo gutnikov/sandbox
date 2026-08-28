@@ -2,41 +2,52 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { getCookie } from 'hono/cookie';
 import type { Config } from './config.js';
-import { createDatabase, type Database } from './db/client.js';
-import { createLogger, type Logger } from './lib/logger.js';
+import type { Database } from './db/client.js';
+import type { Logger } from './lib/logger.js';
+import { createServices, type Services } from './services.js';
+import { resolveSession, SESSION_COOKIE, type Viewer } from './auth/sessions.js';
 import { healthRoutes } from './routes/health.js';
+import { authRoutes } from './routes/auth.js';
+import { sessionRoutes } from './routes/session.js';
+import { connectionRoutes } from './routes/connections.js';
 
 export interface AppEnv {
   Variables: {
     db: Database;
     log: Logger;
+    /** Null for anonymous visitors; every authenticated route reads it from here. */
+    viewer: Viewer | null;
   };
 }
 
 export interface AppDeps {
   config: Config;
-  db?: Database;
-  logger?: Logger;
+  services?: Partial<Services>;
 }
 
-export function buildServer({ config, db, logger }: AppDeps): Hono<AppEnv> {
+export function buildServer({ config, services: overrides = {} }: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const database = db ?? createDatabase(config.DATABASE_URL);
-  const log = logger ?? createLogger(config.isProduction ? 'info' : 'debug');
+  const services = createServices(config, overrides);
 
   app.use('*', async (c, next) => {
-    c.set('db', database);
-    c.set('log', log);
+    c.set('db', services.db);
+    c.set('log', services.log);
+    c.set('viewer', await resolveSession(services, getCookie(c, SESSION_COOKIE)));
     await next();
   });
 
   app.onError((error, c) => {
-    log.error({ err: error, path: c.req.path }, 'unhandled request error');
+    services.log.error({ err: error, path: c.req.path }, 'unhandled request error');
     return c.json({ error: 'internal_error' }, 500);
   });
 
   app.route('/api/health', healthRoutes());
+  app.route('/api/auth', authRoutes(services));
+  app.route('/api/session', sessionRoutes(services));
+  app.route('/api/connections', connectionRoutes(services));
+
   app.notFound((c) =>
     c.req.path.startsWith('/api/') ? c.json({ error: 'not_found' }, 404) : c.notFound(),
   );

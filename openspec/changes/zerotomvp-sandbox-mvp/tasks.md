@@ -32,14 +32,14 @@
 - [x] 4.4 Implement the token-refresh request wrapper: refresh on 401 and replay once, mark `needs_reconnect` on refresh failure and pause dependent steps; verify with a fake provider that expires tokens mid-call
 - [x] 4.5 Implement per-provider, per-user rate limiting honoring `Retry-After` and GitHub reset headers; verify a test that a burst is spaced rather than rejected
 - [x] 4.6 Implement disconnect (delete credentials, stop calls, keep resource references visible) and reconnect-account-mismatch refusal; verify both with tests asserting provisioned resource rows survive disconnect
-- [ ] 4.7 Implement the consent preview payload listing what will be created per provider; verify the project page shows it before any redirect
+- [x] 4.7 Implement the consent preview payload listing what will be created per provider; verify the project page shows it before any redirect
 
 ## 5. Platform authentication
 
-- [ ] 5.1 Implement GitHub sign-in on top of the connection framework, keyed by immutable GitHub user id; verify tests for first sign-in, returning user, and returning user after a login rename
-- [ ] 5.2 Implement session issue, expiry and sign-out with an http-only cookie; verify tests that page scripts cannot read it and that sign-out invalidates server-side
-- [ ] 5.3 Build the landing page with `Create sandbox` as the only action and its authenticated redirect to the existing sandbox; verify by clicking through both anonymous and returning-user paths
-- [ ] 5.4 Implement authorization failure handling (denied, bad state, provider unavailable) with retry; verify each path returns to the landing page with the right message and creates no account
+- [x] 5.1 Implement GitHub sign-in on top of the connection framework, keyed by immutable GitHub user id; verify tests for first sign-in, returning user, and returning user after a login rename
+- [x] 5.2 Implement session issue, expiry and sign-out with an http-only cookie; verify tests that page scripts cannot read it and that sign-out invalidates server-side
+- [x] 5.3 Build the landing page with `Create sandbox` as the only action and its authenticated redirect to the existing sandbox; verify by clicking through both anonymous and returning-user paths
+- [x] 5.4 Implement authorization failure handling (denied, bad state, provider unavailable) with retry; verify each path returns to the landing page with the right message and creates no account
 
 ## 6. Orchestration engine
 

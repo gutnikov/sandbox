@@ -62,8 +62,12 @@ export function createGithubAdapter({ fetch }: AdapterDeps): ProviderAdapter {
       if (!response.ok) {
         throw new ProviderHttpError('github', response.status, await response.text());
       }
-      const user = (await response.json()) as { id: number; login: string };
-      return { ref: String(user.id), label: user.login };
+      const user = (await response.json()) as {
+        id: number;
+        login: string;
+        avatar_url?: string;
+      };
+      return { ref: String(user.id), label: user.login, avatarUrl: user.avatar_url ?? null };
     },
 
     async checkAccess(accessToken) {
