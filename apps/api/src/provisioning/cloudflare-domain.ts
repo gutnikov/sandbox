@@ -4,7 +4,7 @@ import type { Database } from '../db/client.js';
 import { sandboxes } from '../db/schema.js';
 import { callProvider, type CredentialDeps } from '../oauth/credentials.js';
 import { ChoiceRequiredError, ProviderNotReadyError, UserActionRequiredError } from './errors.js';
-import { findResource, forgetResource, reconcileOrCreate } from './idempotency.js';
+import { findResource, forgetResource, reconcileOrCreate, updateResource } from './idempotency.js';
 import { cloudflareRequest, findRecords, listZones } from './cloudflare-api.js';
 import { railwayQuery } from './railway-api.js';
 import type { StepContext, StepOutcome } from './runner.js';
@@ -144,12 +144,34 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
 
     // Rebinding to a different hostname must not reuse the record of the previous one. The old
     // record is left in the zone untouched - removing it is the user's call, not ours.
-    const recorded = await findResource(deps.db, context.sandboxId, 'cloudflare_record');
+    let recorded = await findResource(deps.db, context.sandboxId, 'cloudflare_record');
     if (recorded && recorded.metadata?.fqdn !== record.fqdn) {
       await forgetResource(deps.db, context.sandboxId, 'cloudflare_record');
+      recorded = null;
     }
 
-    await reconcileOrCreate({
+    // A recorded resource short-circuits reconciliation, so a stale value has to be corrected
+    // here rather than in `find`. Hosting rotates the address it asks for - seen live when a
+    // recreated custom domain wanted a different target - and our own record is ours to fix.
+    if (recorded && recorded.metadata?.value !== record.requiredValue) {
+      await callProvider(deps, { userId: context.userId, provider: 'cloudflare' }, (token) =>
+        cloudflareRequest(
+          token,
+          {
+            method: 'PATCH',
+            path: `/zones/${selection.targetId}/dns_records/${recorded!.externalId}`,
+            body: { content: record.requiredValue },
+          },
+          fetchImpl,
+        ),
+      );
+      await updateResource(deps.db, context.sandboxId, 'cloudflare_record', {
+        metadata: { fqdn: record.fqdn, value: record.requiredValue, boundAt: Date.now() },
+      });
+      recorded = await findResource(deps.db, context.sandboxId, 'cloudflare_record');
+    }
+
+    const bound = await reconcileOrCreate({
       db: deps.db,
       sandboxId: context.sandboxId,
       kind: 'cloudflare_record',
@@ -203,6 +225,13 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
         };
       },
     });
+
+    // A record created just now starts its own clock for the verification wait.
+    if (bound.origin !== 'recorded') {
+      await updateResource(deps.db, context.sandboxId, 'cloudflare_record', {
+        metadata: { fqdn: record.fqdn, value: record.requiredValue, boundAt: Date.now() },
+      });
+    }
 
     await deps.db
       .update(sandboxes)
@@ -268,7 +297,11 @@ export function createDomainVerifyStep(deps: CloudflareProvisioningDeps) {
     // Anchored to when the record was created, not to the sandbox's last write: anything that
     // touches the sandbox would otherwise keep pushing the deadline away.
     const record = await findResource(deps.db, context.sandboxId, 'cloudflare_record');
-    const boundAt = record?.createdAt?.getTime() ?? Date.now();
+    const boundAtValue = record?.metadata?.boundAt;
+    const boundAt =
+      typeof boundAtValue === 'number'
+        ? boundAtValue
+        : (record?.createdAt?.getTime() ?? Date.now());
     const overdue = Date.now() - boundAt > VERIFY_TIMEOUT_MS;
 
     if (!domain.status.verified) {

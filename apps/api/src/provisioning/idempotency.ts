@@ -96,6 +96,23 @@ export async function forgetResource(
     .where(and(eq(sandboxResources.sandboxId, sandboxId), eq(sandboxResources.kind, kind)));
 }
 
+/** Records what a resource looks like now, so a step can tell a fresh binding from an old one. */
+export async function updateResource(
+  db: Database,
+  sandboxId: string,
+  kind: ResourceKind,
+  patch: { externalId?: string; url?: string | null; metadata?: Record<string, unknown> },
+): Promise<void> {
+  await db
+    .update(sandboxResources)
+    .set({
+      ...(patch.externalId ? { externalId: patch.externalId } : {}),
+      ...(patch.url !== undefined ? { url: patch.url } : {}),
+      ...(patch.metadata ? { metadata: patch.metadata } : {}),
+    })
+    .where(and(eq(sandboxResources.sandboxId, sandboxId), eq(sandboxResources.kind, kind)));
+}
+
 export async function findResource(
   db: Database,
   sandboxId: string,
