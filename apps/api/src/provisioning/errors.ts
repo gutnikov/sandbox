@@ -15,6 +15,20 @@ export class UserActionRequiredError extends Error {
   }
 }
 
+/**
+ * Raised when the step cannot proceed until the user picks a target: a Railway workspace, a
+ * Supabase organization, a Cloudflare zone. Not a failure - nothing went wrong yet.
+ */
+export class ChoiceRequiredError extends Error {
+  constructor(
+    readonly prompt: string,
+    message = prompt,
+  ) {
+    super(message);
+    this.name = 'ChoiceRequiredError';
+  }
+}
+
 /** Raised when the provider told us when to come back. */
 export class RateLimitedError extends Error {
   constructor(

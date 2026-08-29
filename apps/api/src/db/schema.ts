@@ -162,6 +162,22 @@ export const sandboxResources = pgTable(
   (t) => [uniqueIndex('sandbox_resources_sandbox_kind_key').on(t.sandboxId, t.kind)],
 );
 
+/** The target a user picked for a provider: a Railway workspace, a Supabase org, a zone. */
+export const sandboxSelections = pgTable(
+  'sandbox_selections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sandboxId: uuid('sandbox_id')
+      .notNull()
+      .references(() => sandboxes.id, { onDelete: 'cascade' }),
+    provider: providerEnum('provider').notNull(),
+    targetId: text('target_id').notNull(),
+    targetLabel: text('target_label').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('sandbox_selections_sandbox_provider_key').on(t.sandboxId, t.provider)],
+);
+
 export const provisioningSteps = pgTable(
   'provisioning_steps',
   {
@@ -175,6 +191,7 @@ export const provisioningSteps = pgTable(
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
     resourceRef: text('resource_ref'),
     blockedReason: text('blocked_reason'),
+    choicePrompt: text('choice_prompt'),
     /** Mapped failure (cause, blame, remedy), never a raw provider payload. */
     failure: jsonb('failure').$type<Record<string, unknown>>(),
     startedAt: timestamp('started_at', { withTimezone: true }),

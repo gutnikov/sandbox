@@ -20,6 +20,8 @@ export const stepStates = [
   'pending',
   'running',
   'waiting_on_provider',
+  /** Waiting for the user to choose a target - a workspace, an organization, a zone. */
+  'awaiting_choice',
   'succeeded',
   'failed',
   'paused_needs_reconnect',
@@ -45,6 +47,15 @@ export const StepFailure = z.object({
 });
 export type StepFailure = z.infer<typeof StepFailure>;
 
+/** One option the user picks between before a provider step can run. */
+export const TargetChoice = z.object({
+  id: z.string(),
+  label: z.string(),
+  /** Extra context for the decision, such as a plan name. */
+  detail: z.string().nullable(),
+});
+export type TargetChoice = z.infer<typeof TargetChoice>;
+
 export const StepView = z.object({
   id: StepId,
   provider: ProviderId,
@@ -55,6 +66,8 @@ export const StepView = z.object({
   resourceUrl: z.string().url().nullable(),
   /** Why the step cannot start yet, shown instead of silently disabling it. */
   blockedReason: z.string().nullable(),
+  /** What the step is waiting for the user to choose, when it is awaiting a choice. */
+  choicePrompt: z.string().nullable(),
   failure: StepFailure.nullable(),
   updatedAt: z.string().datetime(),
 });

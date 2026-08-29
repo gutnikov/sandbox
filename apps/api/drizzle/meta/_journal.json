@@ -8,6 +8,13 @@
       "when": 1787928495238,
       "tag": "0000_dry_wolfpack",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1787987807611,
+      "tag": "0001_freezing_echo",
+      "breakpoints": true
     }
   ]
 }

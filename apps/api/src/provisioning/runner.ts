@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { StepId } from '@zerotomvp/contract';
+import { ChoiceRequiredError } from './errors.js';
 import type { Database } from '../db/client.js';
 import { sandboxes } from '../db/schema.js';
 import type { Logger } from '../lib/logger.js';
@@ -88,7 +89,12 @@ export function createRunner(deps: RunnerDeps): Runner {
       log.info({ step: row.step, sandboxId: row.sandboxId }, 'step succeeded');
     } catch (error) {
       await failStep({ db, now }, { row, error });
-      log.warn({ err: error, step: row.step, sandboxId: row.sandboxId }, 'step failed');
+      if (error instanceof ChoiceRequiredError) {
+        // Not a failure: the step is parked until the user decides.
+        log.info({ step: row.step, sandboxId: row.sandboxId }, 'step is waiting for a choice');
+      } else {
+        log.warn({ err: error, step: row.step, sandboxId: row.sandboxId }, 'step failed');
+      }
     }
   }
 

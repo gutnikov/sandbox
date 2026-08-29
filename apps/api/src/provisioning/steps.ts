@@ -5,7 +5,7 @@ import { stepIds } from '@zerotomvp/contract';
 import type { Database } from '../db/client.js';
 import { provisioningSteps, sandboxResources } from '../db/schema.js';
 import { recordAudit } from '../lib/audit.js';
-import { backoffMs, classifyFailure } from './errors.js';
+import { backoffMs, ChoiceRequiredError, classifyFailure } from './errors.js';
 import { orderedSteps, stepGraph } from './graph.js';
 
 export interface StepDeps {
@@ -120,6 +120,7 @@ function normalizeRow(row: Record<string, unknown>): StepRow {
     nextAttemptAt: toDate(value.next_attempt_at ?? value.nextAttemptAt),
     resourceRef: (value.resource_ref ?? value.resourceRef ?? null) as string | null,
     blockedReason: (value.blocked_reason ?? value.blockedReason ?? null) as string | null,
+    choicePrompt: (value.choice_prompt ?? value.choicePrompt ?? null) as string | null,
     failure: (value.failure ?? null) as Record<string, unknown> | null,
     startedAt: toDate(value.started_at ?? value.startedAt),
     finishedAt: toDate(value.finished_at ?? value.finishedAt),
@@ -154,6 +155,21 @@ export async function failStep(
   { db, now = () => new Date() }: StepDeps,
   args: { row: StepRow; error: unknown },
 ): Promise<void> {
+  // Waiting for a decision is not a failure: no attempt is spent and nothing is blamed.
+  if (args.error instanceof ChoiceRequiredError) {
+    await db
+      .update(provisioningSteps)
+      .set({
+        state: 'awaiting_choice',
+        choicePrompt: args.error.prompt,
+        failure: null,
+        nextAttemptAt: null,
+        updatedAt: now(),
+      })
+      .where(eq(provisioningSteps.id, args.row.id));
+    return;
+  }
+
   const incidentRef = randomUUID().slice(0, 8);
   const failure = classifyFailure(args.error, incidentRef);
 
@@ -261,6 +277,7 @@ export async function listSteps({ db }: StepDeps, sandboxId: string): Promise<St
       resourceRef: row?.resourceRef ?? null,
       resourceUrl: row?.resourceRef ? (urlByRef.get(row.resourceRef) ?? null) : null,
       blockedReason: row?.blockedReason ?? null,
+      choicePrompt: row?.choicePrompt ?? null,
       failure: (row?.failure ?? null) as StepView['failure'],
       updatedAt: (row?.updatedAt ?? new Date()).toISOString(),
     };

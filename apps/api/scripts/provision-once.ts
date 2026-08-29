@@ -6,6 +6,7 @@ import { ensureSandbox } from '../src/domain/sandboxes.js';
 import { listSteps } from '../src/provisioning/steps.js';
 import { createRunner } from '../src/provisioning/runner.js';
 import { createGithubRepoStep } from '../src/provisioning/github-repo.js';
+import { createRailwayServiceStep } from '../src/provisioning/railway-service.js';
 
 /** Drives one sandbox's provisioning to a standstill and prints what happened. */
 const login = process.argv[2];
@@ -28,9 +29,8 @@ const runner = createRunner({
     github_repo: createGithubRepoStep({
       ...services,
       templateRepo: config.TEMPLATE_REPO,
-      deployWebhookUrl: config.deployWebhookUrl,
-      webhookReachable: config.isPubliclyReachable,
     }),
+    railway_service: createRailwayServiceStep(services),
   },
 });
 

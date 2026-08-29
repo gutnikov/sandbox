@@ -5,6 +5,7 @@ import { createLogger } from './lib/logger.js';
 import { createServices } from './services.js';
 import { createRunner } from './provisioning/runner.js';
 import { createGithubRepoStep } from './provisioning/github-repo.js';
+import { createRailwayServiceStep } from './provisioning/railway-service.js';
 
 const config = loadConfig();
 const log = createLogger(config.isProduction ? 'info' : 'debug');
@@ -18,9 +19,8 @@ const runner = createRunner({
     github_repo: createGithubRepoStep({
       ...services,
       templateRepo: config.TEMPLATE_REPO,
-      deployWebhookUrl: config.deployWebhookUrl,
-      webhookReachable: config.isPubliclyReachable,
     }),
+    railway_service: createRailwayServiceStep(services),
   },
 });
 runner.start();
