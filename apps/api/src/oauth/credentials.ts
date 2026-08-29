@@ -64,16 +64,25 @@ async function loadTokens(
     );
   }
 
-  const dataKey = deps.cipher.unwrapDataKey(row.dataKeyCt);
-  return {
-    id: row.id,
-    tokens: {
-      accessToken: deps.cipher.open(dataKey, row.accessTokenCt),
-      refreshToken: row.refreshTokenCt ? deps.cipher.open(dataKey, row.refreshTokenCt) : null,
-      expiresAt: row.accessTokenExpiresAt,
-      grantedScopes: row.grantedScopes,
-    },
-  };
+  try {
+    const dataKey = deps.cipher.unwrapDataKey(row.dataKeyCt);
+    return {
+      id: row.id,
+      tokens: {
+        accessToken: deps.cipher.open(dataKey, row.accessTokenCt),
+        refreshToken: row.refreshTokenCt ? deps.cipher.open(dataKey, row.refreshTokenCt) : null,
+        expiresAt: row.accessTokenExpiresAt,
+        grantedScopes: row.grantedScopes,
+      },
+    };
+  } catch {
+    // The master key no longer opens this credential - rotated, restored from a different
+    // environment, or lost. It can never be read again, so say so plainly instead of throwing
+    // a crypto error from the middle of a provisioning step.
+    const message = `zerotomvp can no longer read its stored access to ${args.provider}. Reconnect it to continue.`;
+    await markNeedsReconnect(deps, { userId: args.userId, provider: args.provider, message });
+    throw new ConnectionUnavailableError(args.provider, 'needs_reconnect', message);
+  }
 }
 
 async function storeRefreshed(

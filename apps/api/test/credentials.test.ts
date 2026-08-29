@@ -189,3 +189,49 @@ describe.skipIf(!databaseUrl)('callProvider', () => {
     expect(row!.accessTokenCt!.toString('utf8')).not.toContain('super-secret-access');
   });
 });
+
+describe.skipIf(!databaseUrl)('credentials that can no longer be read', () => {
+  let db: Database;
+  let userId: string;
+
+  beforeEach(async () => {
+    db ??= createDatabase(databaseUrl!, { max: 1 });
+    const [user] = await db
+      .insert(users)
+      .values({
+        githubUserId: BigInt(Date.now() + Math.floor(Math.random() * 10000)),
+        githubLogin: 'lostkey-test',
+      })
+      .returning();
+    userId = user!.id;
+  });
+
+  afterAll(async () => {
+    if (db) await db.delete(users).where(eq(users.githubLogin, 'lostkey-test'));
+  });
+
+  it('asks for a reconnect when the master key no longer opens the credential', async () => {
+    const registry = registryWith(async () => freshTokens('x', 1000));
+    // Stored under one key...
+    await completeConnection(
+      { db, cipher, registry },
+      {
+        userId,
+        provider: 'railway',
+        tokens: freshTokens('access-1', 3_600_000),
+        account: { ref: 'acct', label: 'acct@example.com' },
+      },
+    );
+
+    // ...read with another, as happens after a key rotation or a restored environment.
+    const otherKey = createSecretCipher(randomBytes(32).toString('base64'));
+    const deps = { db, cipher: otherKey, registry, limiter, clients };
+
+    await expect(
+      callProvider(deps, { userId, provider: 'railway' }, async (t) => t),
+    ).rejects.toThrow(/can no longer read its stored access/i);
+
+    const views = await listConnections(deps, userId);
+    expect(views.find((view) => view.provider === 'railway')?.state).toBe('needs_reconnect');
+  });
+});
