@@ -10,6 +10,10 @@ import { createRailwayServiceStep } from '../src/provisioning/railway-service.js
 import { createRailwayVariablesStep } from '../src/provisioning/railway-variables.js';
 import { createSupabaseProjectStep } from '../src/provisioning/supabase-project.js';
 import { createSupabaseBucketStep } from '../src/provisioning/supabase-bucket.js';
+import {
+  createCloudflareDnsStep,
+  createDomainVerifyStep,
+} from '../src/provisioning/cloudflare-domain.js';
 
 /** Drives one sandbox's provisioning to a standstill and prints what happened. */
 const login = process.argv[2];
@@ -40,6 +44,8 @@ const runner = createRunner({
       defaultRegion: config.SUPABASE_DEFAULT_REGION,
     }),
     supabase_bucket: createSupabaseBucketStep(services),
+    cloudflare_dns: createCloudflareDnsStep(services),
+    domain_verify: createDomainVerifyStep(services),
   },
 });
 

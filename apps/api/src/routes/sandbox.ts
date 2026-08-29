@@ -7,6 +7,7 @@ import { retryStep } from '../provisioning/steps.js';
 import { saveSelection } from '../provisioning/selections.js';
 import { listRailwayWorkspaces } from '../provisioning/railway-service.js';
 import { listSupabaseOrganizations } from '../provisioning/supabase-project.js';
+import { listCloudflareZones } from '../provisioning/cloudflare-domain.js';
 
 export function sandboxRoutes(services: Services): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
@@ -51,9 +52,11 @@ export function sandboxRoutes(services: Services): Hono<AppEnv> {
         return c.json({ choices: await listRailwayWorkspaces(services, viewer.userId) });
       case 'supabase':
         return c.json({ choices: await listSupabaseOrganizations(services, viewer.userId) });
+      case 'cloudflare':
+        return c.json({ choices: await listCloudflareZones(services, viewer.userId) });
       default:
-        // Cloudflare offers zones, which arrive with the domain step.
-        return c.json({ error: 'no_targets_yet' }, 501);
+        // GitHub has nothing to choose: the repository goes into the account that signed in.
+        return c.json({ error: 'no_targets' }, 501);
     }
   });
 

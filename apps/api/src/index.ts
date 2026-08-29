@@ -9,6 +9,10 @@ import { createRailwayServiceStep } from './provisioning/railway-service.js';
 import { createRailwayVariablesStep } from './provisioning/railway-variables.js';
 import { createSupabaseProjectStep } from './provisioning/supabase-project.js';
 import { createSupabaseBucketStep } from './provisioning/supabase-bucket.js';
+import {
+  createCloudflareDnsStep,
+  createDomainVerifyStep,
+} from './provisioning/cloudflare-domain.js';
 
 const config = loadConfig();
 const log = createLogger(config.isProduction ? 'info' : 'debug');
@@ -30,6 +34,8 @@ const runner = createRunner({
       defaultRegion: config.SUPABASE_DEFAULT_REGION,
     }),
     supabase_bucket: createSupabaseBucketStep(services),
+    cloudflare_dns: createCloudflareDnsStep(services),
+    domain_verify: createDomainVerifyStep(services),
   },
 });
 runner.start();
