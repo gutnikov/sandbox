@@ -82,6 +82,20 @@ export async function recordResource(
     .onConflictDoNothing({ target: [sandboxResources.sandboxId, sandboxResources.kind] });
 }
 
+/**
+ * Stops tracking a resource without touching it at the provider. Used when a sandbox is pointed
+ * somewhere new: what was created for the old target stays where it is.
+ */
+export async function forgetResource(
+  db: Database,
+  sandboxId: string,
+  kind: ResourceKind,
+): Promise<void> {
+  await db
+    .delete(sandboxResources)
+    .where(and(eq(sandboxResources.sandboxId, sandboxId), eq(sandboxResources.kind, kind)));
+}
+
 export async function findResource(
   db: Database,
   sandboxId: string,

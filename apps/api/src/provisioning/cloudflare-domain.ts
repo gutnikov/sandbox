@@ -4,7 +4,7 @@ import type { Database } from '../db/client.js';
 import { sandboxes } from '../db/schema.js';
 import { callProvider, type CredentialDeps } from '../oauth/credentials.js';
 import { ChoiceRequiredError, ProviderNotReadyError, UserActionRequiredError } from './errors.js';
-import { findResource, reconcileOrCreate } from './idempotency.js';
+import { findResource, forgetResource, reconcileOrCreate } from './idempotency.js';
 import { cloudflareRequest, findRecords, listZones } from './cloudflare-api.js';
 import { railwayQuery } from './railway-api.js';
 import type { StepContext, StepOutcome } from './runner.js';
@@ -141,6 +141,13 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
     const record = required.records[0];
     if (!record) throw new Error('hosting asked for no DNS record');
     const recordType = dnsTypeOf(record.recordType);
+
+    // Rebinding to a different hostname must not reuse the record of the previous one. The old
+    // record is left in the zone untouched - removing it is the user's call, not ours.
+    const recorded = await findResource(deps.db, context.sandboxId, 'cloudflare_record');
+    if (recorded && recorded.metadata?.fqdn !== record.fqdn) {
+      await forgetResource(deps.db, context.sandboxId, 'cloudflare_record');
+    }
 
     await reconcileOrCreate({
       db: deps.db,

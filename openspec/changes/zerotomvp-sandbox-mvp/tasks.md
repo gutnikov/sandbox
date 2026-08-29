@@ -97,7 +97,7 @@
 - [x] 12.2 Surface deployment state on the project page with a link to the provider's logs; verify a failing deployment shows without the previously running version being replaced
 - [ ] 12.3 Report the repository's own build check alongside the deployment; verify a broken commit is visible on the project page before the hosting build finishes
 - [x] 12.5 Watch the sandbox's default branch and ask hosting to deploy a new commit, since a repository connected without the provider's GitHub App is read-only and never deploys on push; verify a pushed change reaches the live address
-- [ ] 12.4 Re-apply the repository connection when a service is found pointing elsewhere; verify a service manually repointed is corrected on the next run
+- [x] 12.4 Re-apply the repository connection when a service is found pointing elsewhere; verify a service manually repointed is corrected on the next run
 
 ## 13. Cloudflare domain binding
 
@@ -105,12 +105,12 @@
 - [x] 13.2 Implement custom domain registration on Railway and capture of the returned DNS target, including the already-bound conflict; verify both paths
 - [x] 13.3 Implement non-destructive DNS record creation: create when absent, treat a correct record as done, require confirmation to replace a conflicting one; verify all three with a test zone
 - [ ] 13.4 Implement verification of resolution, provider verification and HTTPS response, with a pending state, a timeout state and automatic re-checking; verify against a real domain
-- [ ] 13.5 Implement rebinding to a different hostname leaving the old record intact; verify the previous record still exists afterwards
+- [x] 13.5 Implement rebinding to a different hostname leaving the old record intact; verify the previous record still exists afterwards
 
 ## 14. End-to-end verification and launch readiness
 
 - [ ] 14.1 Run the full acceptance path on real accounts: sign in, repo created, storage created, hosting created, domain bound, then confirm the bound domain serves the template page over HTTPS and `/health/storage` reports the bucket reachable
-- [ ] 14.2 Verify the content-change path: edit the page, push, and confirm the change is served at the bound domain with no manual step
+- [x] 14.2 Verify the content-change path: edit the page, push, and confirm the change is served at the bound domain with no manual step
 - [x] 14.3 Verify resumability by killing the API mid-provisioning and confirming every step resumes and completes with no duplicate resources in any provider account
 - [x] 14.4 Verify credential hygiene end to end: no secrets in API responses, workflow logs, image layers, or platform logs
 - [x] 14.5 Add per-provider feature flags and confirm disabling a provider degrades its card without affecting the others
