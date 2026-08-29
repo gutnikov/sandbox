@@ -190,7 +190,7 @@ describe.skipIf(!databaseUrl)('step machine', () => {
     expect(rows[0]!.state).toBe('pending');
   });
 
-  it('pauses rather than retries when a connection needs attention', async () => {
+  it('waits for the user rather than retrying when only they can unblock it', async () => {
     const row = (await claimNextStep({ db }, { sandboxId }))!;
     await failStep(
       { db },
@@ -201,7 +201,7 @@ describe.skipIf(!databaseUrl)('step machine', () => {
       .select()
       .from(provisioningSteps)
       .where(eq(provisioningSteps.id, row.id));
-    expect(stored!.state).toBe('paused_needs_reconnect');
+    expect(stored!.state).toBe('awaiting_user');
     expect(stored!.nextAttemptAt).toBeNull();
   });
 

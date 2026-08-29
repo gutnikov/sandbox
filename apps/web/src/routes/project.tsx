@@ -29,9 +29,7 @@ export const Route = createFileRoute('/project')({
 function isSettled(sandbox: SandboxView | undefined): boolean {
   if (!sandbox) return true;
   return sandbox.steps.every((step) =>
-    ['succeeded', 'blocked', 'failed', 'awaiting_choice', 'paused_needs_reconnect'].includes(
-      step.state,
-    ),
+    ['succeeded', 'blocked', 'failed', 'awaiting_choice', 'awaiting_user'].includes(step.state),
   );
 }
 

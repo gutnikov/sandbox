@@ -109,7 +109,7 @@
 
 ## 14. End-to-end verification and launch readiness
 
-- [ ] 14.7 Rename the `paused_needs_reconnect` step state: a step paused because the user must look at their provider is not a reconnect, and the domain timeout lands in exactly that state today; verify the project page and the API contract both say what is actually wrong
+- [x] 14.7 Rename the `paused_needs_reconnect` step state: a step paused because the user must look at their provider is not a reconnect, and the domain timeout lands in exactly that state today; verify the project page and the API contract both say what is actually wrong
 
 - [ ] 14.1 Run the full acceptance path on real accounts: sign in, repo created, storage created, hosting created, domain bound, then confirm the bound domain serves the template page over HTTPS and `/health/storage` reports the bucket reachable
 - [x] 14.2 Verify the content-change path: edit the page, push, and confirm the change is served at the bound domain with no manual step

@@ -210,7 +210,7 @@ export async function failStep(
   await db
     .update(provisioningSteps)
     .set({
-      state: failure.paused ? 'paused_needs_reconnect' : 'failed',
+      state: failure.paused ? 'awaiting_user' : 'failed',
       failure: failure as unknown as Record<string, unknown>,
       nextAttemptAt,
       finishedAt: now(),
@@ -239,7 +239,7 @@ export async function retryStep(
       and(
         eq(provisioningSteps.sandboxId, args.sandboxId),
         eq(provisioningSteps.step, args.step),
-        inArray(provisioningSteps.state, ['failed', 'paused_needs_reconnect']),
+        inArray(provisioningSteps.state, ['failed', 'awaiting_user', 'awaiting_choice']),
       ),
     )
     .returning({ id: provisioningSteps.id });

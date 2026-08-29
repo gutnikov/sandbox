@@ -22,9 +22,13 @@ export const stepStates = [
   'waiting_on_provider',
   /** Waiting for the user to choose a target - a workspace, an organization, a zone. */
   'awaiting_choice',
+  /**
+   * Waiting for the user to act on their provider: reconnect it, raise a limit, look at a
+   * domain. The step will not retry on its own, and the failure says what to do.
+   */
+  'awaiting_user',
   'succeeded',
   'failed',
-  'paused_needs_reconnect',
 ] as const;
 export const StepState = z.enum(stepStates);
 export type StepState = z.infer<typeof StepState>;

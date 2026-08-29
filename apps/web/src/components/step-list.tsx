@@ -27,10 +27,10 @@ function tone(step: StepView): {
       return { label: 'Waiting', variant: 'secondary' };
     case 'awaiting_choice':
       return { label: 'Needs a choice', variant: 'secondary' };
+    case 'awaiting_user':
+      return { label: 'Needs you', variant: 'destructive' };
     case 'failed':
       return { label: 'Failed', variant: 'destructive' };
-    case 'paused_needs_reconnect':
-      return { label: 'Paused', variant: 'destructive' };
     case 'blocked':
       return { label: 'Waiting on another step', variant: 'outline' };
     default:
