@@ -6,8 +6,6 @@ import { callProvider, type CredentialDeps } from '../oauth/credentials.js';
 import { ChoiceRequiredError, UserActionRequiredError } from './errors.js';
 import { findResource, reconcileOrCreate } from './idempotency.js';
 import { railwayQuery } from './railway-api.js';
-import { githubRequest } from './github-api.js';
-import { putSecret, putVariable } from './github-config.js';
 import type { StepContext, StepOutcome } from './runner.js';
 import { findSelection } from './selections.js';
 
@@ -204,62 +202,31 @@ export function createRailwayServiceStep(deps: RailwayProvisioningDeps) {
         .set({ hostingUrl: `https://${domain.resource.externalId}`, updatedAt: new Date() })
         .where(eq(sandboxes.id, context.sandboxId));
 
-      await grantRepositoryDeployAccess({
-        query,
-        userId: context.userId,
-        repo: repo.externalId,
-        projectId: project.resource.externalId,
-        environmentId,
-        serviceName: String(service.resource.metadata?.name ?? context.slug),
-      });
+      // The port is set rather than inferred: the public domain routes to a fixed port, and
+      // Railway otherwise injects one of its own that the domain would not match.
+      await query(
+        `mutation($input:VariableCollectionUpsertInput!){ variableCollectionUpsert(input:$input) }`,
+        {
+          input: {
+            projectId: project.resource.externalId,
+            environmentId,
+            serviceId: service.resource.externalId,
+            variables: { PORT: String(targetPort) },
+            skipDeploys: true,
+          },
+        },
+      );
+
+      // Railway reads the repository itself and redeploys on every push. Connecting is
+      // idempotent, and re-running it is how a service recovers from being pointed elsewhere.
+      await query(
+        `mutation($id:String!,$input:ServiceConnectInput!){ serviceConnect(id:$id, input:$input){ id } }`,
+        { id: service.resource.externalId, input: { repo: repo.externalId, branch: 'main' } },
+      );
 
       return { resourceRef: service.resource.externalId };
     });
   };
-
-  /**
-   * Lets the repository deploy itself with a token scoped to this project alone. Whether the
-   * secret already exists is asked of GitHub rather than tracked here: if the user removed it,
-   * the answer is to issue a new one.
-   */
-  async function grantRepositoryDeployAccess(args: {
-    query: <T>(document: string, variables?: Record<string, unknown>) => Promise<T>;
-    userId: string;
-    repo: string;
-    projectId: string;
-    environmentId: string;
-    serviceName: string;
-  }): Promise<void> {
-    const [owner, name] = args.repo.split('/');
-    if (!owner || !name) throw new Error(`unexpected repository name ${args.repo}`);
-
-    await callProvider(deps, { userId: args.userId, provider: 'github' }, async (accessToken) => {
-      const target = { accessToken, owner, repo: name, fetchImpl };
-
-      const existing = await githubRequest(
-        accessToken,
-        { path: `/repos/${owner}/${name}/actions/secrets/RAILWAY_TOKEN`, expect: [404] },
-        fetchImpl,
-      );
-
-      if (existing.status === 404) {
-        const created = await args.query<{ projectTokenCreate: string }>(
-          `mutation($input:ProjectTokenCreateInput!){ projectTokenCreate(input:$input) }`,
-          {
-            input: {
-              projectId: args.projectId,
-              environmentId: args.environmentId,
-              name: `zerotomvp ${name}`,
-            },
-          },
-        );
-        await putSecret(target, 'RAILWAY_TOKEN', created.projectTokenCreate);
-      }
-
-      await putVariable(target, 'RAILWAY_SERVICE', args.serviceName);
-      await putVariable(target, 'RAILWAY_ENVIRONMENT', 'production');
-    });
-  }
 }
 
 /** The environment is created with the project; a retry reads it back rather than guessing. */

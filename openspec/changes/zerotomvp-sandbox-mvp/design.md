@@ -68,15 +68,37 @@ A `provider_connections` row holds the ciphertext of access token, refresh token
 
 Token refresh is centralized in the adapter's request wrapper: on a 401, refresh once and replay; if the refresh fails, move the connection to `needs_reconnect`, pause every step that depends on it, and surface the reconnect prompt. Railway's one-hour access tokens make this the common path, not an edge case. A provider that issues no refresh token at all (Cloudflare, unless its client is registered with offline access) degrades to the same `needs_reconnect` path, which is why domain verification must survive being interrupted and resumed rather than assuming a live credential.
 
-### 6. Delivery: GitHub Actions builds, GHCR stores, a platform webhook deploys
+### 6. Delivery: the hosting provider builds the repository, and the repository is public
 
-Push to default branch -> Actions builds the container image -> pushes `ghcr.io/<owner>/<repo>:sha-<commit>` and `:latest` -> the workflow calls `POST https://zerotomvp.xyz/api/hooks/deploy` with a platform-issued, repository-scoped secret and the image digest -> the platform (holding the user's Railway credentials) points the service at that exact digest and triggers a redeploy.
+Push to the sandbox repository -> Railway, connected to that repository, builds it from the
+repository's own `Dockerfile` and deploys. GitHub Actions runs a build check in parallel so a
+broken commit is visible in a minute rather than in hosting logs. Nothing is published to a
+registry, and the repository holds no credential of any kind.
 
-*Why the webhook instead of a Railway token in the repo:* the user's repository never has to hold a third-party credential. The platform issues a single-purpose secret it can revoke, and the deploy trigger runs with credentials that never left the platform. It also gives the platform the deployment event it needs for `specs/project-workspace` without polling Railway.
+*How the first three designs died* (each verified against the live API on 2026-08-29, recorded in
+`docs/providers.md`):
 
-*Why the image digest rather than `:latest`:* immutable deploys, and it makes "this commit is what is running" checkable.
+1. **Private image in GHCR, pulled by Railway.** Refused: `registryCredentials` is a Pro-plan
+   feature, and a sandbox on Hobby - the plan most users will have - cannot pull a private image.
+2. **Public image in GHCR.** Possible, but package visibility can only be changed in GitHub's web
+   UI; there is no REST endpoint. That is a manual click per sandbox, and it makes the built image
+   of private code public - a worse privacy trade than the one below, for more friction.
+3. **A Railway project token written into the repository, deploying with `railway up`.** Refused:
+   `projectTokenCreate` answers 403 to an OAuth token. Railway does not let a third-party app mint
+   long-lived credentials, which is a sound rule we should not want around.
 
-*Pulling a private image:* GHCR packages are private by default and there is no reliable REST endpoint to flip visibility, so the Railway service is configured with registry credentials - the user's GitHub login plus their stored OAuth token, which GHCR accepts as a registry password with `read:packages`. This is why decision 2 requests that scope. The credential stays inside the user's own Railway workspace. **Verified 2026-08-28** against a real OAuth app token: `docker login ghcr.io` succeeds, `GET /user/packages?package_type=container` returns 200, and a pull-scoped registry token derived from that credential lists the tags of a private package which anonymous access is refused with 403. *Alternative kept on the shelf:* keep the repo private but publish the image publicly, which removes the credential entirely at the cost of exposing build output.
+What remains is the hosting provider reading the repository itself. Railway will do that for a
+**public** repository with no further setup, and for a private one only after the user separately
+links their Railway account to GitHub. The MVP therefore creates the sandbox repository public and
+says so before the user authorizes anything.
+
+*Cost, stated plainly:* the user's sandbox code is public. That is acceptable for a sandbox whose
+whole content is generated from a public template, and it is disclosed up front; it would not be
+acceptable for a product that positioned itself as a private workspace. The escape hatch exists and
+is documented in the template: make the repository private and link GitHub inside Railway.
+
+*What this buys:* no credential in the repository at all, no registry to operate, no manual step,
+and it works on every Railway plan.
 
 ### 7. Live status by polling, not sockets
 
@@ -97,7 +119,8 @@ The hostname is registered on Railway first so the DNS target comes from the pro
 ## Risks / Trade-offs
 
 - **GitHub `repo` scope is broader than the product needs** -> disclose precisely what will be created before redirect, encrypt at rest, never expose to the client, make disconnect a real deletion. Revisit if GitHub ever supports template generation for App user tokens.
-- **The user's GitHub token is handed to Railway as a registry credential** -> it lands in the user's own Railway workspace, is disclosed at consent time, and the public-image fallback removes it entirely if the user prefers. This is the least comfortable decision in the design and is deliberately isolated to one step.
+- **The sandbox repository is public** -> disclosed before the first authorization, and the template says why and how to change it. The platform puts no secret in the repository, so being public exposes no credential; storage keys live in the hosting service's variables, never in the repository or the image.
+- **Provider capability is plan-dependent and undocumented until you try it** -> three delivery designs died on refusals no documentation mentioned. Anything a provider must do for the product is probed against the live API before it is written into a spec, and the answers are kept in `docs/providers.md`.
 - **Cloudflare OAuth clients start private to the owning account** -> until the client domain is verified (TXT record, polled for up to two days) and the client is switched to public, only members of the zerotomvp Cloudflare account can authorize it; every other user would see the consent page fail. GitHub, Supabase and Railway have no equivalent gate. Start the TXT verification as soon as the client exists, and note that going public is irreversible, so the client's name, domain and scopes must be settled first. Until it lands, the Cloudflare card must state that domain binding is limited to the owner's account.
 - **Railway has no free tier** -> a user who reaches the hosting step without billing hits a hard wall. Disclose the cost at workspace selection, not after the repository has been created.
 - **Supabase project creation is slow and quota limited** -> model it as a long-running step with a visible timeout state rather than a spinner that lies; a timeout must resume polling the same project, never create a second one.

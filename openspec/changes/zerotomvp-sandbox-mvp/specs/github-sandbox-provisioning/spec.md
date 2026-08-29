@@ -13,10 +13,17 @@ Immediately after GitHub authorization the system SHALL create a repository owne
 - **AND** the repository contains the template's placeholder page, container build file, and delivery workflow
 - **AND** the sandbox record stores the repository's owner, name, id, default branch and URL
 
-#### Scenario: Repository is private by default
+#### Scenario: Repository is public, and the user is told why
 - **WHEN** the sandbox repository is created
-- **THEN** it is private
-- **AND** the user can change that on GitHub without breaking the pipeline
+- **THEN** it is public
+- **AND** the user is told, before authorizing, that the sandbox repository will be public
+- **AND** the reason is stated: the hosting provider reads the repository directly, and a private
+  one requires the user to link their hosting account to GitHub by hand
+
+#### Scenario: A repository that was made private is reopened
+- **WHEN** provisioning runs against a sandbox repository that has been made private
+- **THEN** the system makes it public again so hosting can keep reading it
+- **AND** does not touch any other repository setting
 
 ### Requirement: Repository naming is predictable and collision-safe
 The system SHALL derive the repository name from a fixed sandbox prefix, and on a name collision in the user's account SHALL pick the next available suffixed name rather than failing or writing into an existing repository.

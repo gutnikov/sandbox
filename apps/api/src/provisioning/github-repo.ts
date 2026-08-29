@@ -96,7 +96,23 @@ export function createGithubRepoStep(deps: GithubProvisioningDeps) {
   async function configureRepository(accessToken: string, fullName: string): Promise<void> {
     const [owner, repo] = fullName.split('/');
     if (!owner || !repo) throw new Error(`unexpected repository name ${fullName}`);
+
     await enableActions({ accessToken, owner, repo, fetchImpl });
+
+    // A sandbox generated before this rule, or one the user closed, is opened again: hosting
+    // cannot read it otherwise, and it would fail far from the cause.
+    const current = await githubRequest<{ private: boolean }>(
+      accessToken,
+      { path: `/repos/${owner}/${repo}` },
+      fetchImpl,
+    );
+    if (current.body?.private) {
+      await githubRequest(
+        accessToken,
+        { method: 'PATCH', path: `/repos/${owner}/${repo}`, body: { private: false } },
+        fetchImpl,
+      );
+    }
   }
 
   async function login(accessToken: string): Promise<string> {
@@ -136,7 +152,9 @@ export function createGithubRepoStep(deps: GithubProvisioningDeps) {
           owner: args.owner,
           name: args.name,
           description: `${SANDBOX_MARKER}.`,
-          private: true,
+          // Public on purpose: Railway reads the repository directly, and only a public one can
+          // be read without the user also linking GitHub inside Railway (design.md decision 6).
+          private: false,
           include_all_branches: false,
         },
         expect: [422],

@@ -97,36 +97,46 @@ describe.skipIf(!databaseUrl)('github repository provisioning', () => {
 
   const context = () => ({ sandboxId, userId, slug: 'octocat-sandbox', attempt: 1 });
 
-  it('generates a private repository from the template', async () => {
-    const { step, fetchImpl } = stepWith((url) => {
+  /** GitHub before creation and after it are different worlds; the fake has to know which. */
+  function templateWorld(name = 'sandbox') {
+    let created = false;
+    return (url: string) => {
       if (url.endsWith('/user')) return json({ login: 'octocat' });
+      if (url.includes('/generate')) {
+        created = true;
+        return json(repo(name), 201);
+      }
+      if (url.endsWith(`/repos/octocat/${name}`)) {
+        return created ? json(repo(name)) : json({ message: 'Not Found' }, 404);
+      }
       if (url.includes('/repos/octocat/sandbox')) return json({ message: 'Not Found' }, 404);
-      if (url.includes('/generate')) return json(repo('sandbox'), 201);
       return json({}, 500);
-    });
+    };
+  }
+
+  it('generates a private repository from the template', async () => {
+    const { step, fetchImpl } = stepWith(templateWorld());
 
     const outcome = await step(context());
 
     expect(outcome.resourceRef).toBe('octocat/sandbox');
     const generate = fetchImpl.mock.calls.find(([url]) => String(url).includes('/generate'))!;
     const body = JSON.parse(String((generate[1] as RequestInit).body)) as Record<string, unknown>;
-    expect(body).toMatchObject({ owner: 'octocat', name: 'sandbox', private: true });
+    // Public so hosting can read it without a second GitHub consent inside Railway.
+    expect(body).toMatchObject({ owner: 'octocat', name: 'sandbox', private: false });
     expect(String(body.description)).toContain(SANDBOX_MARKER);
     expect(String(generate[0])).toContain('/repos/gutnikov/sandbox-template/generate');
   });
 
   it('records the repository so a second run does not create another', async () => {
-    const { step } = stepWith((url) => {
-      if (url.endsWith('/user')) return json({ login: 'octocat' });
-      if (url.includes('/repos/octocat/sandbox')) return json({ message: 'Not Found' }, 404);
-      if (url.includes('/generate')) return json(repo('sandbox'), 201);
-      return json({}, 500);
-    });
+    const { step } = stepWith(templateWorld());
     await step(context());
 
-    const { step: again, fetchImpl } = stepWith((url) =>
-      url.endsWith('/user') ? json({ login: 'octocat' }) : json({}, 500),
-    );
+    const { step: again, fetchImpl } = stepWith((url) => {
+      if (url.endsWith('/user')) return json({ login: 'octocat' });
+      if (url.endsWith('/repos/octocat/sandbox')) return json(repo('sandbox'));
+      return json({}, 500);
+    });
     const outcome = await again(context());
 
     expect(outcome.resourceRef).toBe('octocat/sandbox');
@@ -135,12 +145,18 @@ describe.skipIf(!databaseUrl)('github repository provisioning', () => {
   });
 
   it('takes the next name when the first is taken by an unrelated repository', async () => {
+    let madeSecond = false;
     const { step, fetchImpl } = stepWith((url) => {
       if (url.endsWith('/user')) return json({ login: 'octocat' });
       // `sandbox` exists but is not ours, so it must not be touched.
       if (url.endsWith('/repos/octocat/sandbox')) return json(repo('sandbox', 'my own project'));
-      if (url.endsWith('/repos/octocat/sandbox-2')) return json({ message: 'Not Found' }, 404);
-      if (url.includes('/generate')) return json(repo('sandbox-2'), 201);
+      if (url.includes('/generate')) {
+        madeSecond = true;
+        return json(repo('sandbox-2'), 201);
+      }
+      if (url.endsWith('/repos/octocat/sandbox-2')) {
+        return madeSecond ? json(repo('sandbox-2')) : json({ message: 'Not Found' }, 404);
+      }
       return json({}, 500);
     });
 
@@ -158,18 +174,22 @@ describe.skipIf(!databaseUrl)('github repository provisioning', () => {
 
   it('walks past a name GitHub refuses as taken', async () => {
     const attempted: string[] = [];
+    let madeName: string | null = null;
     const { step } = stepWith((url, init) => {
       if (url.endsWith('/user')) return json({ login: 'octocat' });
-      if (url.includes('/repos/octocat/sandbox')) return json({ message: 'Not Found' }, 404);
       if (url.includes('/generate')) {
         const name = String(
           (JSON.parse(String((init as RequestInit).body)) as { name: string }).name,
         );
         attempted.push(name);
-        return name === 'sandbox'
-          ? json({ message: 'name already exists on this account' }, 422)
-          : json(repo(name), 201);
+        if (name === 'sandbox') {
+          return json({ message: 'name already exists on this account' }, 422);
+        }
+        madeName = name;
+        return json(repo(name), 201);
       }
+      if (madeName && url.endsWith(`/repos/octocat/${madeName}`)) return json(repo(madeName));
+      if (url.includes('/repos/octocat/sandbox')) return json({ message: 'Not Found' }, 404);
       return json({}, 500);
     });
 
@@ -197,13 +217,31 @@ describe.skipIf(!databaseUrl)('github repository provisioning', () => {
     expect(recorded!.externalId).toBe('octocat/sandbox');
   });
 
-  it('enables Actions on the repository it provisioned', async () => {
-    const { step, fetchImpl } = stepWith((url) => {
+  it('reopens a sandbox repository that is private', async () => {
+    const { step, fetchImpl } = stepWith((url, init) => {
       if (url.endsWith('/user')) return json({ login: 'octocat' });
-      if (url.includes('/repos/octocat/sandbox')) return json({ message: 'Not Found' }, 404);
       if (url.includes('/generate')) return json(repo('sandbox'), 201);
+      if (url.endsWith('/repos/octocat/sandbox')) {
+        const method = (init as RequestInit | undefined)?.method ?? 'GET';
+        if (method === 'GET') return json({ ...repo('sandbox'), private: true });
+        return json(repo('sandbox'));
+      }
       return json({}, 500);
     });
+
+    await step(context());
+
+    const patch = fetchImpl.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith('/repos/octocat/sandbox') &&
+        (init as RequestInit | undefined)?.method === 'PATCH',
+    );
+    expect(patch).toBeDefined();
+    expect(JSON.parse(String((patch![1] as RequestInit).body))).toEqual({ private: false });
+  });
+
+  it('enables Actions on the repository it provisioned', async () => {
+    const { step, fetchImpl } = stepWith(templateWorld());
 
     await step(context());
 

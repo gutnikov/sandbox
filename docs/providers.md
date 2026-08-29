@@ -51,15 +51,21 @@ workspace:viewer project:admin project:member project:viewer notifications ssh_k
 - GraphQL: single endpoint `https://backboard.railway.com/graphql/v2`, 145 root queries and
   232 mutations reachable with the OAuth token. Rate limits by plan: Hobby 1000 req/h and 10 req/s.
 - **What an OAuth token may not do** (verified 2026-08-29, `workspace:admin` + `profile`):
-  - `registryCredentials` on `serviceCreate` -> 400 *"Private registry credentials can only be set
-    for Pro users"*. Pulling a private image is a paid feature, so a Hobby sandbox cannot run one.
-  - `projectTokenCreate` -> 403 *Not Authorized*. A third-party app cannot mint long-lived Railway
+  - `registryCredentials` on `serviceCreate` -> 400 _"Private registry credentials can only be set
+    for Pro users"_. Pulling a private image is a paid feature, so a Hobby sandbox cannot run one.
+  - `projectTokenCreate` -> 403 _Not Authorized_. A third-party app cannot mint long-lived Railway
     credentials, so the platform cannot hand a deploy token to the user's repository.
-  - `githubRepos`, `githubIsRepoNameAvailable` -> 403 *Not Authorized*.
-  - `serviceConnect` with a repo -> 400 *"User does not have access to the repo"* until the user
+  - `githubRepos`, `githubIsRepoNameAvailable` -> 403 _Not Authorized_.
+  - `serviceConnect` with a repo -> 400 _"User does not have access to the repo"_ until the user
     connects GitHub inside Railway.
-  What does work: `projectCreate`, `serviceCreate` (sourceless), `serviceDomainCreate`,
-  `variableCollectionUpsert`, `serviceInstanceRedeploy`.
+  - `serviceConnect` with a **public** repository -> works with no further setup. This is what the
+    delivery design ended up standing on.
+    What does work: `projectCreate`, `serviceCreate` (sourceless), `serviceConnect` (public repo),
+    `serviceDomainCreate`, `variableCollectionUpsert`, `serviceInstanceRedeploy`.
+- **Set `PORT` yourself.** Railway injects its own `PORT` (8080 was observed), while the public
+  domain routes to the `targetPort` given at `serviceDomainCreate`. Leave them to chance and the
+  domain answers 502 while the container is healthy. The hosting step upserts `PORT` to the same
+  value it routes to.
 - **Listing workspaces requires the `profile` scope.** The only path to the workspace list is
   `me { workspaces }`, and with `openid offline_access workspace:admin` alone every one of `me`,
   `projects` and `externalWorkspaces` answers `Not Authorized`; `workspace(workspaceId)` needs an
