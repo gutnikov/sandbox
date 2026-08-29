@@ -103,6 +103,11 @@ Mutations and input shapes needed by the hosting steps (`!` marks required):
 - `GET /v1/projects/{ref}/api-keys` returns both the legacy pair (`anon`, `service_role`) and the
   current pair (`publishable`, `secret`), so the platform can hand the sandbox its storage
   credentials without the user copying anything.
+- **Use the legacy key pair for the project's own APIs.** `api-keys` returns four: `anon` and
+  `service_role` (JWTs, marked `legacy`) and `publishable` / `secret` (opaque `sb_*`). The project's
+  Storage API rejects the opaque secret with `403 Invalid Compact JWS`; the `service_role` JWT
+  works. Creating a project also requires exactly one of `region` or `region_selection`, despite
+  `region` being marked deprecated.
 - **Buckets: read yes, write no.** `GET /v1/projects/{ref}/storage/buckets` answers 200, but `POST`
   to the same path is 404 `Cannot POST`. Bucket creation goes to the project's own Storage API
   (`https://{ref}.supabase.co/storage/v1/bucket`) authenticated with the secret key read above.

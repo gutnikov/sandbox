@@ -84,7 +84,12 @@ export function createRunner(deps: RunnerDeps): Runner {
       });
       await succeedStep(
         { db, now },
-        { stepId: row.id, sandboxId: row.sandboxId, resourceRef: outcome.resourceRef ?? null },
+        {
+          stepId: row.id,
+          sandboxId: row.sandboxId,
+          step: row.step,
+          resourceRef: outcome.resourceRef ?? null,
+        },
       );
       log.info({ step: row.step, sandboxId: row.sandboxId }, 'step succeeded');
     } catch (error) {

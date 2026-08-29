@@ -35,6 +35,9 @@ const Env = z.object({
   CLOUDFLARE_CLIENT_ID: z.string().optional(),
   CLOUDFLARE_CLIENT_SECRET: z.string().optional(),
 
+  /** Where Supabase projects are created until the user is offered a choice. */
+  SUPABASE_DEFAULT_REGION: z.string().default('eu-central-1'),
+
   /** Template the sandbox repository is generated from, as `owner/name`. */
   TEMPLATE_REPO: z
     .string()

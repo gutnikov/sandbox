@@ -6,6 +6,7 @@ import { buildSandboxView, findSandboxForUser } from '../domain/sandboxes.js';
 import { retryStep } from '../provisioning/steps.js';
 import { saveSelection } from '../provisioning/selections.js';
 import { listRailwayWorkspaces } from '../provisioning/railway-service.js';
+import { listSupabaseOrganizations } from '../provisioning/supabase-project.js';
 
 export function sandboxRoutes(services: Services): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
@@ -44,9 +45,16 @@ export function sandboxRoutes(services: Services): Hono<AppEnv> {
 
     const parsed = ProviderId.safeParse(c.req.param('provider'));
     if (!parsed.success) return c.json({ error: 'unknown_provider' }, 404);
-    if (parsed.data !== 'railway') return c.json({ error: 'no_targets_yet' }, 501);
 
-    return c.json({ choices: await listRailwayWorkspaces({ ...services }, viewer.userId) });
+    switch (parsed.data) {
+      case 'railway':
+        return c.json({ choices: await listRailwayWorkspaces(services, viewer.userId) });
+      case 'supabase':
+        return c.json({ choices: await listSupabaseOrganizations(services, viewer.userId) });
+      default:
+        // Cloudflare offers zones, which arrive with the domain step.
+        return c.json({ error: 'no_targets_yet' }, 501);
+    }
   });
 
   routes.post('/targets/:provider', async (c) => {

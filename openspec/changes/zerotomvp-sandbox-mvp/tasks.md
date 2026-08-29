@@ -7,7 +7,7 @@
 - [ ] 1.5 Introspect the Railway GraphQL schema and write down the exact mutations and argument shapes for project, service-from-image, variables, service domain, custom domain and redeploy; verify each by running it once against a scratch workspace
 - [x] 1.6 Register the Cloudflare OAuth client (confidential, zone read + DNS edit) and verify a manual authorization can list zones and create a test DNS record
 - [ ] 1.8 Publish the Cloudflare client so users outside the owning account can authorize it: add the `cloudflare_oauth_client_publisher=` TXT record on zerotomvp.xyz, wait for verification (Cloudflare polls up to two days), then switch visibility to public; verify by authorizing from a Cloudflare account that is not a member of the owning account, and settle name, domain and scopes first because the switch is permanent
-- [ ] 1.7 Create a bucket in a scratch project with the secret key read from `GET /v1/projects/{ref}/api-keys` against the project's Storage API, confirming the last hop of the credential chain (the Management API itself refuses POST on buckets)
+- [x] 1.7 Create a bucket in a scratch project with the secret key read from `GET /v1/projects/{ref}/api-keys` against the project's Storage API, confirming the last hop of the credential chain (the Management API itself refuses POST on buckets)
 
 ## 2. Repository and toolchain
 
@@ -75,11 +75,11 @@
 
 ## 10. Supabase storage provisioning
 
-- [ ] 10.1 Implement organization listing and selection including the single-org and no-org cases; verify against a test Supabase account
-- [ ] 10.2 Implement project creation with a generated, never-displayed database password and recorded project reference; verify the project appears in the chosen organization and the password is stored encrypted
-- [ ] 10.3 Implement healthy-state polling with a visible in-progress state and a timeout that resumes on retry; verify a retry after a forced timeout does not create a second project
-- [ ] 10.4 Implement bucket creation treating an existing bucket as success; verify by running the step twice
-- [ ] 10.5 Implement credential storage and hand-off to Railway, deferring injection when hosting does not exist yet; verify variables appear on the service in both orderings of the two steps
+- [x] 10.1 Implement organization listing and selection including the single-org and no-org cases; verify against a test Supabase account
+- [x] 10.2 Implement project creation with a generated, never-displayed database password and recorded project reference; verify the project appears in the chosen organization and the password is stored encrypted
+- [x] 10.3 Implement healthy-state polling with a visible in-progress state and a timeout that resumes on retry; verify a retry after a forced timeout does not create a second project
+- [x] 10.4 Implement bucket creation treating an existing bucket as success; verify by running the step twice
+- [x] 10.5 Implement credential storage and hand-off to Railway, deferring injection when hosting does not exist yet; verify variables appear on the service in both orderings of the two steps
 - [ ] 10.6 Implement quota and revoked-authorization handling; verify the free-project-limit message and that a revoked token pauses rather than fails the step
 
 ## 11. Railway hosting provisioning
@@ -87,7 +87,7 @@
 - [x] 11.1 Implement workspace listing, selection and the billing disclosure; verify the disclosure appears before any resource is created
 - [x] 11.2 Implement project, environment and service creation with recorded identifiers and reuse on retry; verify a retry after partial failure creates nothing extra
 - [x] 11.3 Configure the service to deploy the sandbox image from GHCR with registry credentials per the decision resolved in 1.2; verify Railway can pull a private image published by the template workflow
-- [ ] 11.4 Implement service variable management including port and Supabase values, with update-in-place plus redeploy; verify a variable change redeploys without recreating the service
+- [x] 11.4 Implement service variable management including port and Supabase values, with update-in-place plus redeploy; verify a variable change redeploys without recreating the service
 - [ ] 11.5 Implement deployment state reporting (building, deploying, running, crashed, failed) with a logs link; verify each state renders correctly, including a deliberately crashing image
 - [x] 11.6 Ensure a Railway-provided public domain exists at service creation; verify the temporary URL is shown and reachable before any custom domain
 

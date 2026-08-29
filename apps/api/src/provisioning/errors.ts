@@ -29,6 +29,20 @@ export class ChoiceRequiredError extends Error {
   }
 }
 
+/**
+ * Raised while a provider finishes something on its own schedule - creating a project takes
+ * minutes. The step steps aside rather than holding a worker, and comes back on its own.
+ */
+export class ProviderNotReadyError extends Error {
+  constructor(
+    readonly retryAfter: Date,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ProviderNotReadyError';
+  }
+}
+
 /** Raised when the provider told us when to come back. */
 export class RateLimitedError extends Error {
   constructor(

@@ -5,7 +5,12 @@ import { stepIds } from '@zerotomvp/contract';
 import type { Database } from '../db/client.js';
 import { provisioningSteps, sandboxResources } from '../db/schema.js';
 import { recordAudit } from '../lib/audit.js';
-import { backoffMs, ChoiceRequiredError, classifyFailure } from './errors.js';
+import {
+  backoffMs,
+  ChoiceRequiredError,
+  classifyFailure,
+  ProviderNotReadyError,
+} from './errors.js';
 import { orderedSteps, stepGraph } from './graph.js';
 
 export interface StepDeps {
@@ -135,7 +140,7 @@ function toDate(value: unknown): Date | null {
 
 export async function succeedStep(
   { db, now = () => new Date() }: StepDeps,
-  args: { stepId: string; sandboxId: string; resourceRef?: string | null },
+  args: { stepId: string; sandboxId: string; step?: StepId; resourceRef?: string | null },
 ): Promise<void> {
   await db
     .update(provisioningSteps)
@@ -149,6 +154,11 @@ export async function succeedStep(
     })
     .where(eq(provisioningSteps.id, args.stepId));
   await refreshReadiness({ db, now }, args.sandboxId);
+
+  // Storage finished after hosting: the app is running without the variables it was promised.
+  if (args.step === 'supabase_bucket') {
+    await retryStep({ db, now }, { sandboxId: args.sandboxId, step: 'railway_variables' });
+  }
 }
 
 export async function failStep(
@@ -164,6 +174,23 @@ export async function failStep(
         choicePrompt: args.error.prompt,
         failure: null,
         nextAttemptAt: null,
+        updatedAt: now(),
+      })
+      .where(eq(provisioningSteps.id, args.row.id));
+    return;
+  }
+
+  // Waiting on a provider is not an attempt: the count is given back so a long provisioning
+  // does not exhaust the backoff before it ever fails.
+  if (args.error instanceof ProviderNotReadyError) {
+    await db
+      .update(provisioningSteps)
+      .set({
+        state: 'waiting_on_provider',
+        attempt: Math.max(0, args.row.attempt - 1),
+        nextAttemptAt: args.error.retryAfter,
+        blockedReason: args.error.message,
+        failure: null,
         updatedAt: now(),
       })
       .where(eq(provisioningSteps.id, args.row.id));
@@ -243,14 +270,14 @@ export async function reclaimStuckSteps(
   return rows.length;
 }
 
-/** Steps whose backoff has elapsed become runnable again. */
+/** Steps whose backoff or provider wait has elapsed become runnable again. */
 export async function requeueDueSteps({ db, now = () => new Date() }: StepDeps): Promise<number> {
   const rows = await db
     .update(provisioningSteps)
-    .set({ state: 'pending', updatedAt: now() })
+    .set({ state: 'pending', blockedReason: null, updatedAt: now() })
     .where(
       and(
-        eq(provisioningSteps.state, 'failed'),
+        inArray(provisioningSteps.state, ['failed', 'waiting_on_provider']),
         sql`${provisioningSteps.nextAttemptAt} is not null`,
         sql`${provisioningSteps.nextAttemptAt} <= ${now().toISOString()}::timestamptz`,
       ),

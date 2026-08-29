@@ -15,6 +15,13 @@
       "when": 1787987807611,
       "tag": "0001_freezing_echo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1787989408143,
+      "tag": "0002_aspiring_old_lace",
+      "breakpoints": true
     }
   ]
 }

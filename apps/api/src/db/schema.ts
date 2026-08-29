@@ -162,6 +162,26 @@ export const sandboxResources = pgTable(
   (t) => [uniqueIndex('sandbox_resources_sandbox_kind_key').on(t.sandboxId, t.kind)],
 );
 
+/**
+ * Secrets that belong to a sandbox rather than to a connection: the database password Supabase
+ * demands, the project keys the running app needs. Encrypted the same way tokens are.
+ */
+export const sandboxSecrets = pgTable(
+  'sandbox_secrets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sandboxId: uuid('sandbox_id')
+      .notNull()
+      .references(() => sandboxes.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    valueCt: bytea('value_ct').notNull(),
+    dataKeyCt: bytea('data_key_ct').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('sandbox_secrets_sandbox_name_key').on(t.sandboxId, t.name)],
+);
+
 /** The target a user picked for a provider: a Railway workspace, a Supabase org, a zone. */
 export const sandboxSelections = pgTable(
   'sandbox_selections',

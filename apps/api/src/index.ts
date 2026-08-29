@@ -6,6 +6,9 @@ import { createServices } from './services.js';
 import { createRunner } from './provisioning/runner.js';
 import { createGithubRepoStep } from './provisioning/github-repo.js';
 import { createRailwayServiceStep } from './provisioning/railway-service.js';
+import { createRailwayVariablesStep } from './provisioning/railway-variables.js';
+import { createSupabaseProjectStep } from './provisioning/supabase-project.js';
+import { createSupabaseBucketStep } from './provisioning/supabase-bucket.js';
 
 const config = loadConfig();
 const log = createLogger(config.isProduction ? 'info' : 'debug');
@@ -21,6 +24,12 @@ const runner = createRunner({
       templateRepo: config.TEMPLATE_REPO,
     }),
     railway_service: createRailwayServiceStep(services),
+    railway_variables: createRailwayVariablesStep(services),
+    supabase_project: createSupabaseProjectStep({
+      ...services,
+      defaultRegion: config.SUPABASE_DEFAULT_REGION,
+    }),
+    supabase_bucket: createSupabaseBucketStep(services),
   },
 });
 runner.start();
