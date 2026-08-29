@@ -11,7 +11,11 @@ import {
   RateLimitedError,
   UserActionRequiredError,
 } from '../src/provisioning/errors.js';
-import { reconcileOrCreate } from '../src/provisioning/idempotency.js';
+import {
+  findResource,
+  forgetResource,
+  reconcileOrCreate,
+} from '../src/provisioning/idempotency.js';
 import { createRunner } from '../src/provisioning/runner.js';
 import {
   claimNextStep,
@@ -353,6 +357,67 @@ describe.skipIf(!databaseUrl)('idempotency', () => {
       .from(sandboxResources)
       .where(eq(sandboxResources.sandboxId, sandboxId));
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe.skipIf(!databaseUrl)('resource tracking', () => {
+  let db: Database;
+  let sandboxId: string;
+
+  beforeEach(async () => {
+    db ??= createDatabase(databaseUrl!, { max: 2 });
+    const [user] = await db
+      .insert(users)
+      .values({
+        githubUserId: BigInt(Date.now() + Math.floor(Math.random() * 100000)),
+        githubLogin: 'forget-test',
+      })
+      .returning();
+    const [sandbox] = await db
+      .insert(sandboxes)
+      .values({ userId: user!.id, name: 's', slug: `forget-${randomBytes(4).toString('hex')}` })
+      .returning();
+    sandboxId = sandbox!.id;
+  });
+
+  afterAll(async () => {
+    if (db) await db.delete(users).where(eq(users.githubLogin, 'forget-test'));
+  });
+
+  it('reports when a resource was first recorded, so a wait can be bounded', async () => {
+    await reconcileOrCreate({
+      db,
+      sandboxId,
+      kind: 'cloudflare_record',
+      find: async () => null,
+      create: async () => ({ externalId: 'record-1' }),
+    });
+
+    const found = await findResource(db, sandboxId, 'cloudflare_record');
+    expect(found?.createdAt).toBeInstanceOf(Date);
+  });
+
+  it('forgets a resource without disturbing the provider, so a rebind creates a new one', async () => {
+    await reconcileOrCreate({
+      db,
+      sandboxId,
+      kind: 'cloudflare_record',
+      find: async () => null,
+      create: async () => ({ externalId: 'old-host-record', metadata: { fqdn: 'old.example' } }),
+    });
+
+    await forgetResource(db, sandboxId, 'cloudflare_record');
+    expect(await findResource(db, sandboxId, 'cloudflare_record')).toBeNull();
+
+    const rebound = await reconcileOrCreate({
+      db,
+      sandboxId,
+      kind: 'cloudflare_record',
+      find: async () => null,
+      create: async () => ({ externalId: 'new-host-record', metadata: { fqdn: 'new.example' } }),
+    });
+    expect(rebound.origin).toBe('created');
+    expect(rebound.resource.externalId).toBe('new-host-record');
   });
 });
 
