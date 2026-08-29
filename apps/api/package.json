@@ -13,7 +13,8 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "check:providers": "tsx --env-file-if-exists=.env scripts/check-providers.ts",
     "oauth:probe": "tsx --env-file-if-exists=.env scripts/oauth-probe.ts",
-    "provision:once": "tsx --env-file-if-exists=.env scripts/provision-once.ts"
+    "provision:once": "tsx --env-file-if-exists=.env scripts/provision-once.ts",
+    "acceptance": "tsx --env-file-if-exists=.env scripts/acceptance.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.6",

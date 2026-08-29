@@ -110,7 +110,7 @@
 
 - [ ] 14.1 Run the full acceptance path on real accounts: sign in, repo created, storage created, hosting created, domain bound, then confirm the bound domain serves the template page over HTTPS and `/health/storage` reports the bucket reachable
 - [ ] 14.2 Verify the content-change path: edit the page, push, and confirm the change is served at the bound domain with no manual step
-- [ ] 14.3 Verify resumability by killing the API mid-provisioning and confirming every step resumes and completes with no duplicate resources in any provider account
-- [ ] 14.4 Verify credential hygiene end to end: no secrets in API responses, workflow logs, image layers, or platform logs
-- [ ] 14.5 Add per-provider feature flags and confirm disabling a provider degrades its card without affecting the others
+- [x] 14.3 Verify resumability by killing the API mid-provisioning and confirming every step resumes and completes with no duplicate resources in any provider account
+- [x] 14.4 Verify credential hygiene end to end: no secrets in API responses, workflow logs, image layers, or platform logs
+- [x] 14.5 Add per-provider feature flags and confirm disabling a provider degrades its card without affecting the others
 - [ ] 14.6 Confirm Cloudflare OAuth app domain verification and public availability, or ship with the Cloudflare card carrying the limited-availability notice
