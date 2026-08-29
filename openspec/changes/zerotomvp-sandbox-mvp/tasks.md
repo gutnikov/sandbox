@@ -88,13 +88,13 @@
 - [x] 11.2 Implement project, environment and service creation with recorded identifiers and reuse on retry; verify a retry after partial failure creates nothing extra
 - [x] 11.3 Configure the service to deploy the sandbox image from GHCR with registry credentials per the decision resolved in 1.2; verify Railway can pull a private image published by the template workflow
 - [x] 11.4 Implement service variable management including port and Supabase values, with update-in-place plus redeploy; verify a variable change redeploys without recreating the service
-- [ ] 11.5 Implement deployment state reporting (building, deploying, running, crashed, failed) with a logs link; verify each state renders correctly, including a deliberately crashing image
+- [x] 11.5 Implement deployment state reporting (building, deploying, running, crashed, failed) with a logs link; verify each state renders correctly, including a deliberately crashing image
 - [x] 11.6 Ensure a Railway-provided public domain exists at service creation; verify the temporary URL is shown and reachable before any custom domain
 
 ## 12. Delivery pipeline wiring
 
-- [ ] 12.1 Poll the hosting provider for the sandbox's current deployment and record deploy events; verify a build, a success and a crash each produce one event with the commit they belong to
-- [ ] 12.2 Surface deployment state on the project page with a link to the provider's logs; verify a failing deployment shows without the previously running version being replaced
+- [x] 12.1 Poll the hosting provider for the sandbox's current deployment and record deploy events; verify a build, a success and a crash each produce one event with the commit they belong to
+- [x] 12.2 Surface deployment state on the project page with a link to the provider's logs; verify a failing deployment shows without the previously running version being replaced
 - [ ] 12.3 Report the repository's own build check alongside the deployment; verify a broken commit is visible on the project page before the hosting build finishes
 - [ ] 12.4 Re-apply the repository connection when a service is found pointing elsewhere; verify a service manually repointed is corrected on the next run
 

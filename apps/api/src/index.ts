@@ -7,6 +7,7 @@ import { createRunner } from './provisioning/runner.js';
 import { createGithubRepoStep } from './provisioning/github-repo.js';
 import { createRailwayServiceStep } from './provisioning/railway-service.js';
 import { createRailwayVariablesStep } from './provisioning/railway-variables.js';
+import { createFirstDeployStep } from './provisioning/railway-deploy.js';
 import { createSupabaseProjectStep } from './provisioning/supabase-project.js';
 import { createSupabaseBucketStep } from './provisioning/supabase-bucket.js';
 import {
@@ -36,6 +37,7 @@ const runner = createRunner({
     supabase_bucket: createSupabaseBucketStep(services),
     cloudflare_dns: createCloudflareDnsStep(services),
     domain_verify: createDomainVerifyStep(services),
+    first_deploy: createFirstDeployStep(services),
   },
 });
 runner.start();
