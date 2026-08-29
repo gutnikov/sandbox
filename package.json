@@ -21,7 +21,8 @@
     "check:providers": "pnpm --filter @zerotomvp/api check:providers",
     "oauth:probe": "pnpm --filter @zerotomvp/api oauth:probe",
     "provision:once": "pnpm --filter @zerotomvp/api provision:once",
-    "acceptance": "pnpm --filter @zerotomvp/api acceptance"
+    "acceptance": "pnpm --filter @zerotomvp/api acceptance",
+    "watch:deploys": "pnpm --filter @zerotomvp/api watch:deploys"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

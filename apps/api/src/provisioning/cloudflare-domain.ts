@@ -258,8 +258,11 @@ export function createDomainVerifyStep(deps: CloudflareProvisioningDeps) {
     const domain = status.domains.customDomains.find((candidate) => candidate.domain === hostname);
     if (!domain) throw new Error(`${hostname} is not registered on the hosting service`);
 
-    const started = sandbox.updatedAt.getTime();
-    const overdue = Date.now() - started > VERIFY_TIMEOUT_MS;
+    // Anchored to when the record was created, not to the sandbox's last write: anything that
+    // touches the sandbox would otherwise keep pushing the deadline away.
+    const record = await findResource(deps.db, context.sandboxId, 'cloudflare_record');
+    const boundAt = record?.createdAt?.getTime() ?? Date.now();
+    const overdue = Date.now() - boundAt > VERIFY_TIMEOUT_MS;
 
     if (!domain.status.verified) {
       if (overdue) {

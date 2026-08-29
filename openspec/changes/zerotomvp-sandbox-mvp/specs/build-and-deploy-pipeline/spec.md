@@ -23,7 +23,14 @@ Every push to the sandbox repository's default branch SHALL be built by the host
 #### Scenario: Successful push
 - **WHEN** a commit is pushed to the default branch
 - **THEN** the repository's check builds that commit
-- **AND** the hosting provider builds and deploys the same commit
+- **AND** the platform notices the branch has moved and asks the hosting provider to deploy that
+  exact commit
+- **AND** the hosting provider builds and deploys it
+
+#### Scenario: The repository is never given a way to deploy itself
+- **WHEN** the sandbox repository is inspected
+- **THEN** it holds no credential that could reach the hosting provider
+- **AND** deployment is triggered by the platform, which holds the user's grant
 
 #### Scenario: Build fails
 - **WHEN** the build fails

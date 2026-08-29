@@ -8,6 +8,8 @@ export interface ResourceRecord {
   externalId: string;
   url?: string | null;
   metadata?: Record<string, unknown>;
+  /** When the platform first recorded it - the only stable clock a waiting step can trust. */
+  createdAt?: Date;
 }
 
 export interface ReconcileArgs<T extends ResourceRecord> {
@@ -48,6 +50,7 @@ export async function reconcileOrCreate<T extends ResourceRecord>(
         externalId: recorded.externalId,
         url: recorded.url,
         metadata: recorded.metadata,
+        createdAt: recorded.createdAt,
       },
     };
   }
@@ -88,5 +91,7 @@ export async function findResource(
     .select()
     .from(sandboxResources)
     .where(and(eq(sandboxResources.sandboxId, sandboxId), eq(sandboxResources.kind, kind)));
-  return row ? { externalId: row.externalId, url: row.url, metadata: row.metadata } : null;
+  return row
+    ? { externalId: row.externalId, url: row.url, metadata: row.metadata, createdAt: row.createdAt }
+    : null;
 }

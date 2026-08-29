@@ -96,6 +96,7 @@
 - [x] 12.1 Poll the hosting provider for the sandbox's current deployment and record deploy events; verify a build, a success and a crash each produce one event with the commit they belong to
 - [x] 12.2 Surface deployment state on the project page with a link to the provider's logs; verify a failing deployment shows without the previously running version being replaced
 - [ ] 12.3 Report the repository's own build check alongside the deployment; verify a broken commit is visible on the project page before the hosting build finishes
+- [x] 12.5 Watch the sandbox's default branch and ask hosting to deploy a new commit, since a repository connected without the provider's GitHub App is read-only and never deploys on push; verify a pushed change reaches the live address
 - [ ] 12.4 Re-apply the repository connection when a service is found pointing elsewhere; verify a service manually repointed is corrected on the next run
 
 ## 13. Cloudflare domain binding

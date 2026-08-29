@@ -97,6 +97,13 @@ whole content is generated from a public template, and it is disclosed up front;
 acceptable for a product that positioned itself as a private workspace. The escape hatch exists and
 is documented in the template: make the repository private and link GitHub inside Railway.
 
+*One thing the connection does not buy:* Railway learns about pushes through its GitHub App,
+which a public-repo connection does not install, so the link is read-only and a push alone deploys
+nothing (verified 2026-08-29). The platform therefore watches the sandbox's default branch - access
+it already has - and asks Railway to deploy the new commit by name with `serviceInstanceDeployV2`.
+The alternative was to put a deploy credential back in the repository so it could announce itself,
+which would give up the property that makes a public sandbox repository safe.
+
 *What this buys:* no credential in the repository at all, no registry to operate, no manual step,
 and it works on every Railway plan.
 

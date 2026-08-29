@@ -8,6 +8,7 @@ import { createGithubRepoStep } from './provisioning/github-repo.js';
 import { createRailwayServiceStep } from './provisioning/railway-service.js';
 import { createRailwayVariablesStep } from './provisioning/railway-variables.js';
 import { createFirstDeployStep } from './provisioning/railway-deploy.js';
+import { watchDeployments } from './provisioning/deploy-watcher.js';
 import { createSupabaseProjectStep } from './provisioning/supabase-project.js';
 import { createSupabaseBucketStep } from './provisioning/supabase-bucket.js';
 import {
@@ -41,6 +42,14 @@ const runner = createRunner({
   },
 });
 runner.start();
+
+// Railway is not told about pushes, so the platform watches the branch and asks.
+const deployWatch = setInterval(() => {
+  void watchDeployments({ ...services, log }).catch((error: unknown) =>
+    log.error({ err: error }, 'deploy watch failed'),
+  );
+}, 60_000);
+deployWatch.unref();
 
 serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
   log.info({ port: info.port, host: config.HOST }, 'api listening');
