@@ -5,6 +5,7 @@ import type { StepContext, StepOutcome } from './runner.js';
 import { sandboxSecrets } from './secrets.js';
 import { supabaseRequest } from './supabase-api.js';
 import type { SupabaseProvisioningDeps } from './supabase-project.js';
+import { environmentIdFor } from './railway-service.js';
 
 /** One bucket per sandbox, with a name the running app can rely on. */
 export const BUCKET_NAME = 'sandbox';
@@ -110,10 +111,14 @@ export async function pushStorageVariables(
 ): Promise<boolean> {
   const service = await findResource(deps.db, context.sandboxId, 'railway_service');
   const project = await findResource(deps.db, context.sandboxId, 'railway_project');
+  // Hosting simply not being there yet is fine - the hosting step writes these later. Hosting
+  // being there while its environment cannot be resolved is a fault, and must not read as done.
   if (!service || !project) return false;
 
-  const environmentId = project.metadata?.environmentId;
-  if (typeof environmentId !== 'string') return false;
+  const environmentId = await environmentIdFor(
+    { ...deps, targetPort: undefined },
+    { sandboxId: context.sandboxId, userId: context.userId },
+  );
 
   await callProvider(deps, { userId: context.userId, provider: 'railway' }, (token) =>
     railwayQuery(

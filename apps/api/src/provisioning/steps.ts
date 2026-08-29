@@ -223,7 +223,15 @@ export async function failStep(
     sandboxId: args.row.sandboxId,
     provider: stepGraph[args.row.step].provider,
     succeeded: false,
-    detail: { step: args.row.step, blame: failure.blame, cause: failure.cause },
+    detail: {
+      step: args.row.step,
+      blame: failure.blame,
+      cause: failure.cause,
+      incidentRef,
+      // Users are told something generic for a platform fault; whoever has to fix it needs the
+      // actual message, and the audit log is where operators - not users - can read it.
+      error: args.error instanceof Error ? args.error.message : String(args.error),
+    },
   });
 }
 

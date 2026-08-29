@@ -4,7 +4,7 @@ import type { Database } from '../db/client.js';
 import { sandboxes } from '../db/schema.js';
 import { callProvider, type CredentialDeps } from '../oauth/credentials.js';
 import { ChoiceRequiredError, UserActionRequiredError } from './errors.js';
-import { findResource, reconcileOrCreate } from './idempotency.js';
+import { findResource, reconcileOrCreate, updateResource } from './idempotency.js';
 import { railwayQuery } from './railway-api.js';
 import type { StepContext, StepOutcome } from './runner.js';
 import { findSelection } from './selections.js';
@@ -176,8 +176,20 @@ export function createRailwayServiceStep(deps: RailwayProvisioningDeps) {
         db: deps.db,
         sandboxId: context.sandboxId,
         kind: 'railway_domain',
+
+        // Creating a second one counts against the plan's domain limit, so an address the
+        // service already has is adopted instead.
         async find() {
-          return null;
+          const found = await query<{
+            domains: { serviceDomains: { id: string; domain: string }[] };
+          }>(
+            `query($p:String!,$e:String!,$s:String!){
+               domains(projectId:$p, environmentId:$e, serviceId:$s){ serviceDomains { id domain } }
+             }`,
+            { p: project.resource.externalId, e: environmentId, s: service.resource.externalId },
+          );
+          const match = found.domains.serviceDomains[0];
+          return match ? { externalId: match.domain, url: `https://${match.domain}` } : null;
         },
         async create() {
           const created = await query<{ serviceDomainCreate: { domain: string } }>(
@@ -227,6 +239,47 @@ export function createRailwayServiceStep(deps: RailwayProvisioningDeps) {
       return { resourceRef: service.resource.externalId };
     });
   };
+}
+
+/**
+ * The environment a sandbox deploys into, remembered once and re-read from Railway when it is
+ * not. Adopting an existing project - what a rebuild does - records only what the lookup
+ * returned, so every step that needs the environment has to be able to recover it rather than
+ * assume the create path wrote it down.
+ */
+export async function environmentIdFor(
+  deps: RailwayProvisioningDeps,
+  args: { sandboxId: string; userId: string },
+): Promise<string> {
+  const project = await findResource(deps.db, args.sandboxId, 'railway_project');
+  if (!project) throw new Error('hosting has not been provisioned yet');
+
+  const recorded = project.metadata?.environmentId;
+  if (typeof recorded === 'string' && recorded) return recorded;
+
+  const environmentId = await callProvider(
+    deps,
+    { userId: args.userId, provider: 'railway' },
+    async (token) => {
+      const found = await railwayQuery<{
+        project: { environments: { edges: { node: { id: string; name: string } }[] } };
+      }>(
+        token,
+        `query($id:String!){ project(id:$id){ environments { edges { node { id name } } } } }`,
+        { id: project.externalId },
+        deps.fetchImpl,
+      );
+      const nodes = found.project.environments.edges.map((edge) => edge.node);
+      return nodes.find((node) => node.name === 'production')?.id ?? nodes[0]?.id ?? null;
+    },
+  );
+
+  if (!environmentId) throw new Error('the Railway project has no environment to deploy into');
+
+  await updateResource(deps.db, args.sandboxId, 'railway_project', {
+    metadata: { ...(project.metadata ?? {}), environmentId },
+  });
+  return environmentId;
 }
 
 /** The environment is created with the project; a retry reads it back rather than guessing. */

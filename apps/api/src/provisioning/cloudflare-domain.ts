@@ -7,6 +7,7 @@ import { ChoiceRequiredError, ProviderNotReadyError, UserActionRequiredError } f
 import { findResource, forgetResource, reconcileOrCreate, updateResource } from './idempotency.js';
 import { cloudflareRequest, findRecords, listZones } from './cloudflare-api.js';
 import { railwayQuery } from './railway-api.js';
+import { environmentIdFor } from './railway-service.js';
 import type { StepContext, StepOutcome } from './runner.js';
 import { findSelection } from './selections.js';
 
@@ -80,13 +81,15 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
 
     // The hosting provider is asked first: the record's value has to come from it, not from a
     // constant we would have to keep in step with Railway (design.md decision 9).
+    const environmentId = await environmentIdFor(deps, {
+      sandboxId: context.sandboxId,
+      userId: context.userId,
+    });
+
     const required = await callProvider(
       deps,
       { userId: context.userId, provider: 'railway' },
       async (token) => {
-        const environmentId = project.metadata?.environmentId;
-        if (typeof environmentId !== 'string') throw new Error('hosting environment is unknown');
-
         const query = <T>(document: string, variables: Record<string, unknown>) =>
           railwayQuery<T>(token, document, variables, fetchImpl);
 
@@ -260,10 +263,11 @@ export function createDomainVerifyStep(deps: CloudflareProvisioningDeps) {
 
     const service = await findResource(deps.db, context.sandboxId, 'railway_service');
     const project = await findResource(deps.db, context.sandboxId, 'railway_project');
-    const environmentId = project?.metadata?.environmentId;
-    if (!service || !project || typeof environmentId !== 'string') {
-      throw new Error('hosting must exist before a domain can be verified');
-    }
+    if (!service || !project) throw new Error('hosting must exist before a domain can be verified');
+    const environmentId = await environmentIdFor(deps, {
+      sandboxId: context.sandboxId,
+      userId: context.userId,
+    });
 
     // The hosting provider is the authority on whether this hostname reaches this service.
     // A plain HTTPS check is not: a wildcard record in the zone will happily answer 200 from

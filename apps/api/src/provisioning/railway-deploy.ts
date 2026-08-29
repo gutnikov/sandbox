@@ -5,7 +5,7 @@ import { callProvider } from '../oauth/credentials.js';
 import { ProviderNotReadyError, UserActionRequiredError } from './errors.js';
 import { findResource } from './idempotency.js';
 import { railwayQuery } from './railway-api.js';
-import type { RailwayProvisioningDeps } from './railway-service.js';
+import { environmentIdFor, type RailwayProvisioningDeps } from './railway-service.js';
 import type { StepContext, StepOutcome } from './runner.js';
 
 const POLL_INTERVAL_MS = 20_000;
@@ -31,10 +31,12 @@ export function createFirstDeployStep(deps: RailwayProvisioningDeps) {
   return async function awaitFirstDeploy(context: StepContext): Promise<StepOutcome> {
     const service = await findResource(deps.db, context.sandboxId, 'railway_service');
     const project = await findResource(deps.db, context.sandboxId, 'railway_project');
-    const environmentId = project?.metadata?.environmentId;
-    if (!service || !project || typeof environmentId !== 'string') {
+    if (!service || !project)
       throw new Error('hosting must exist before a deployment can be watched');
-    }
+    const environmentId = await environmentIdFor(deps, {
+      sandboxId: context.sandboxId,
+      userId: context.userId,
+    });
 
     const latest = await callProvider(
       deps,
