@@ -87,13 +87,34 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
         const environmentId = project.metadata?.environmentId;
         if (typeof environmentId !== 'string') throw new Error('hosting environment is unknown');
 
-        const existing = await findResource(deps.db, context.sandboxId, 'railway_domain');
-        void existing;
+        const query = <T>(document: string, variables: Record<string, unknown>) =>
+          railwayQuery<T>(token, document, variables, fetchImpl);
 
-        const created = await railwayQuery<{
+        // Registering the same hostname twice counts against the plan's domain limit, so an
+        // existing registration is found and reused rather than attempted again.
+        const existing = await query<{
+          domains: {
+            customDomains: {
+              id: string;
+              domain: string;
+              status: { dnsRecords: RailwayDnsRecord[] };
+            }[];
+          };
+        }>(
+          `query($p:String!,$e:String!,$s:String!){
+             domains(projectId:$p, environmentId:$e, serviceId:$s){
+               customDomains { id domain status { dnsRecords { fqdn recordType requiredValue currentValue status zone } } }
+             }
+           }`,
+          { p: project.externalId, e: environmentId, s: service.externalId },
+        );
+
+        const match = existing.domains.customDomains.find((domain) => domain.domain === hostname);
+        if (match) return { id: match.id, records: match.status.dnsRecords };
+
+        const created = await query<{
           customDomainCreate: { id: string; status: { dnsRecords: RailwayDnsRecord[] } };
         }>(
-          token,
           `mutation($input:CustomDomainCreateInput!){
              customDomainCreate(input:$input){
                id status { dnsRecords { fqdn recordType requiredValue currentValue status zone } }
@@ -108,32 +129,7 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
               targetPort,
             },
           },
-          fetchImpl,
-        ).catch(async (error: Error) => {
-          // Already registered here: read it back rather than treating it as a conflict.
-          if (!/already exists|already in use|taken/i.test(error.message)) throw error;
-          const found = await railwayQuery<{
-            domains: {
-              customDomains: {
-                id: string;
-                domain: string;
-                status: { dnsRecords: RailwayDnsRecord[] };
-              }[];
-            };
-          }>(
-            token,
-            `query($p:String!,$e:String!,$s:String!){
-               domains(projectId:$p, environmentId:$e, serviceId:$s){
-                 customDomains { id domain status { dnsRecords { fqdn recordType requiredValue currentValue status zone } } }
-               }
-             }`,
-            { p: project.externalId, e: environmentId, s: service.externalId },
-            fetchImpl,
-          );
-          const match = found.domains.customDomains.find((domain) => domain.domain === hostname);
-          if (!match) throw error;
-          return { customDomainCreate: { id: match.id, status: match.status } };
-        });
+        );
 
         return {
           id: created.customDomainCreate.id,
@@ -144,6 +140,7 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
 
     const record = required.records[0];
     if (!record) throw new Error('hosting asked for no DNS record');
+    const recordType = dnsTypeOf(record.recordType);
 
     await reconcileOrCreate({
       db: deps.db,
@@ -156,14 +153,14 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
           { userId: context.userId, provider: 'cloudflare' },
           (token) => findRecords(token, selection.targetId, record.fqdn, fetchImpl),
         );
-        const match = existing.find((candidate) => candidate.type === record.recordType);
+        const match = existing.find((candidate) => candidate.type === recordType);
         if (!match) return null;
 
         // Someone else's record with the same name is never overwritten silently.
         if (match.content !== record.requiredValue) {
           throw new UserActionRequiredError(
             `${record.fqdn} already points at ${match.content}, not at your sandbox.`,
-            `Remove or change that ${record.recordType} record in Cloudflare, then retry - zerotomvp will not overwrite it.`,
+            `Remove or change that ${recordType} record in Cloudflare, then retry - zerotomvp will not overwrite it.`,
           );
         }
         return { externalId: match.id, metadata: { fqdn: record.fqdn, value: match.content } };
@@ -180,7 +177,7 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
                 method: 'POST',
                 path: `/zones/${selection.targetId}/dns_records`,
                 body: {
-                  type: record.recordType,
+                  type: recordType,
                   name: record.fqdn,
                   content: record.requiredValue,
                   ttl: 1,
@@ -209,6 +206,11 @@ export function createCloudflareDnsStep(deps: CloudflareProvisioningDeps) {
   };
 }
 
+/** Railway names record types as enum values; DNS - and Cloudflare - use the bare type. */
+function dnsTypeOf(railwayType: string): string {
+  return railwayType.replace(/^DNS_RECORD_TYPE_/, '');
+}
+
 export function createDomainVerifyStep(deps: CloudflareProvisioningDeps) {
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
 
@@ -220,32 +222,82 @@ export function createDomainVerifyStep(deps: CloudflareProvisioningDeps) {
     const hostname = sandbox?.customHostname;
     if (!hostname) throw new Error('no hostname was bound');
 
-    const started = sandbox.updatedAt.getTime();
+    const service = await findResource(deps.db, context.sandboxId, 'railway_service');
+    const project = await findResource(deps.db, context.sandboxId, 'railway_project');
+    const environmentId = project?.metadata?.environmentId;
+    if (!service || !project || typeof environmentId !== 'string') {
+      throw new Error('hosting must exist before a domain can be verified');
+    }
 
-    // Live truth, not bookkeeping: the domain counts as bound when it answers over HTTPS.
+    // The hosting provider is the authority on whether this hostname reaches this service.
+    // A plain HTTPS check is not: a wildcard record in the zone will happily answer 200 from
+    // something else entirely, which is exactly what happened the first time this ran.
+    const status = await callProvider(
+      deps,
+      { userId: context.userId, provider: 'railway' },
+      (token) =>
+        railwayQuery<{
+          domains: {
+            customDomains: {
+              domain: string;
+              status: { verified: boolean; certificateStatus: string | null };
+            }[];
+          };
+        }>(
+          token,
+          `query($p:String!,$e:String!,$s:String!){
+           domains(projectId:$p, environmentId:$e, serviceId:$s){
+             customDomains { domain status { verified certificateStatus } }
+           }
+         }`,
+          { p: project.externalId, e: environmentId, s: service.externalId },
+          fetchImpl,
+        ),
+    );
+
+    const domain = status.domains.customDomains.find((candidate) => candidate.domain === hostname);
+    if (!domain) throw new Error(`${hostname} is not registered on the hosting service`);
+
+    const started = sandbox.updatedAt.getTime();
+    const overdue = Date.now() - started > VERIFY_TIMEOUT_MS;
+
+    if (!domain.status.verified) {
+      if (overdue) {
+        throw new UserActionRequiredError(
+          `${hostname} has not been verified by the hosting provider within ${Math.round(VERIFY_TIMEOUT_MS / 60_000)} minutes (certificate: ${domain.status.certificateStatus ?? 'unknown'}).`,
+          'Check the DNS record and the domain on Railway, then retry.',
+        );
+      }
+      throw new ProviderNotReadyError(
+        new Date(Date.now() + POLL_INTERVAL_MS),
+        `Waiting for the hosting provider to verify ${hostname} (certificate: ${domain.status.certificateStatus ?? 'pending'}).`,
+      );
+    }
+
+    // Verified by the provider and answering: only now is it the sandbox's address.
     const answered = await fetchImpl(`https://${hostname}/healthz`, {
       redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
     }).catch(() => null);
 
-    if (answered?.ok) {
-      await deps.db
-        .update(sandboxes)
-        .set({ liveUrl: `https://${hostname}`, updatedAt: new Date() })
-        .where(eq(sandboxes.id, context.sandboxId));
-      return { resourceRef: hostname };
-    }
-
-    if (Date.now() - started > VERIFY_TIMEOUT_MS) {
-      throw new UserActionRequiredError(
-        `${hostname} has not started answering over HTTPS within ${Math.round(VERIFY_TIMEOUT_MS / 60_000)} minutes.`,
-        'Check the domain on Railway for a certificate or verification error, then retry.',
+    if (!answered?.ok) {
+      if (overdue) {
+        throw new UserActionRequiredError(
+          `${hostname} is verified by the hosting provider but does not answer over HTTPS.`,
+          'Check the deployment on Railway, then retry.',
+        );
+      }
+      throw new ProviderNotReadyError(
+        new Date(Date.now() + POLL_INTERVAL_MS),
+        `${hostname} is verified; waiting for it to start answering.`,
       );
     }
 
-    throw new ProviderNotReadyError(
-      new Date(Date.now() + POLL_INTERVAL_MS),
-      `Waiting for ${hostname}: DNS has to propagate and a certificate has to be issued.`,
-    );
+    await deps.db
+      .update(sandboxes)
+      .set({ liveUrl: `https://${hostname}`, updatedAt: new Date() })
+      .where(eq(sandboxes.id, context.sandboxId));
+
+    return { resourceRef: hostname };
   };
 }

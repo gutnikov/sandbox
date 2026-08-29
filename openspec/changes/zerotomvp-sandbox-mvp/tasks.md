@@ -67,11 +67,11 @@
 
 ## 9. Project workspace
 
-- [ ] 9.1 Build the project page with the four provider cards, their states, resources and single available action; verify against a seeded sandbox in each state
-- [ ] 9.2 Implement prerequisite explanations instead of silently disabled cards; verify the domain-before-hosting and storage-before-hosting messages
-- [ ] 9.3 Implement live status via interval polling that stops when all steps are terminal; verify a running step updates without reload and polling ceases afterwards
-- [ ] 9.4 Implement failure display with blame, remedy, retry, and an operator reference for platform failures; verify with injected failures of each class
-- [ ] 9.5 Implement the live result view (primary URL, backing resources, pending-domain variant); verify both the fully-wired and domain-pending states
+- [x] 9.1 Build the project page with the four provider cards, their states, resources and single available action; verify against a seeded sandbox in each state
+- [x] 9.2 Implement prerequisite explanations instead of silently disabled cards; verify the domain-before-hosting and storage-before-hosting messages
+- [x] 9.3 Implement live status via interval polling that stops when all steps are terminal; verify a running step updates without reload and polling ceases afterwards
+- [x] 9.4 Implement failure display with blame, remedy, retry, and an operator reference for platform failures; verify with injected failures of each class
+- [x] 9.5 Implement the live result view (primary URL, backing resources, pending-domain variant); verify both the fully-wired and domain-pending states
 
 ## 10. Supabase storage provisioning
 
@@ -100,9 +100,9 @@
 
 ## 13. Cloudflare domain binding
 
-- [ ] 13.1 Implement zone listing, hostname proposal and the no-zones case; verify against a test Cloudflare account
-- [ ] 13.2 Implement custom domain registration on Railway and capture of the returned DNS target, including the already-bound conflict; verify both paths
-- [ ] 13.3 Implement non-destructive DNS record creation: create when absent, treat a correct record as done, require confirmation to replace a conflicting one; verify all three with a test zone
+- [x] 13.1 Implement zone listing, hostname proposal and the no-zones case; verify against a test Cloudflare account
+- [x] 13.2 Implement custom domain registration on Railway and capture of the returned DNS target, including the already-bound conflict; verify both paths
+- [x] 13.3 Implement non-destructive DNS record creation: create when absent, treat a correct record as done, require confirmation to replace a conflicting one; verify all three with a test zone
 - [ ] 13.4 Implement verification of resolution, provider verification and HTTPS response, with a pending state, a timeout state and automatic re-checking; verify against a real domain
 - [ ] 13.5 Implement rebinding to a different hostname leaving the old record intact; verify the previous record still exists afterwards
 

@@ -12,7 +12,9 @@ const SECRET_VALUE = [
   /github_pat_[A-Za-z0-9_]{20,}/g,
   /sbp_[A-Za-z0-9]{20,}/g, // Supabase access tokens
   /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, // JWTs
-  /\b[A-Za-z0-9_-]{40,}\b/g, // long opaque strings, the shape most provider tokens share
+  // Long opaque strings are the shape most provider tokens share - but so are enum names like
+  // CERTIFICATE_STATUS_TYPE_VALIDATING_OWNERSHIP, which are worth keeping readable.
+  /\b(?![A-Z0-9_]+\b)[A-Za-z0-9_-]{40,}\b/g,
 ];
 
 export function redactString(value: string): string {

@@ -64,3 +64,15 @@ describe('connection projection', () => {
     ]);
   });
 });
+
+describe('redactor precision', () => {
+  it('keeps provider enum values readable', () => {
+    const status = 'CERTIFICATE_STATUS_TYPE_VALIDATING_OWNERSHIP';
+    expect(redactString(`waiting (certificate: ${status})`)).toContain(status);
+  });
+
+  it('still removes a long opaque credential', () => {
+    const opaque = 'sbp_0102030405060708090a0b0c0d0e0f1011121314aabbcc';
+    expect(redactString(`key ${opaque}`)).not.toContain(opaque);
+  });
+});

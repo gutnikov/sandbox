@@ -141,6 +141,9 @@ Mutations and input shapes needed by the hosting steps (`!` marks required):
 - One `DNS: Edit` checkbox expands into two scopes (`dns.write` and `dns.read`), so the client
   carries three scopes for two checked rows.
 - Clients are private until the publisher domain is verified by TXT record; going public is permanent.
+- A zone may carry a wildcard record, so an unrelated server can answer 200 on a hostname the
+  sandbox does not own yet. Liveness is therefore never proof of binding - ask the hosting
+  provider whether it considers the hostname verified.
 - Probe with `zone.read dns.read dns.write offline_access`: all four granted, refresh token issued,
   `expires_in: 3600`, `token_type: bearer`, and `GET /client/v4/zones` returns the account's zones.
 - Gotcha unrelated to OAuth: the consent form itself is behind Cloudflare's own bot protection. In a
