@@ -242,6 +242,41 @@ function ProjectPage() {
         </Card>
       ) : null}
 
+      {sandbox.data?.check ? (
+        <p className="text-sm text-muted-foreground">
+          Repository check for{' '}
+          <span className="font-mono text-xs">{sandbox.data.check.commitSha.slice(0, 7)}</span>:{' '}
+          <span
+            className={
+              sandbox.data.check.state === 'failing'
+                ? 'text-destructive'
+                : sandbox.data.check.state === 'running'
+                  ? ''
+                  : 'text-foreground'
+            }
+          >
+            {sandbox.data.check.state === 'failing'
+              ? 'failing — hosting will deploy a broken commit'
+              : sandbox.data.check.state === 'running'
+                ? 'running'
+                : 'passing'}
+          </span>
+          {sandbox.data.check.url ? (
+            <>
+              {' '}
+              <a
+                className="underline underline-offset-2"
+                href={sandbox.data.check.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                view
+              </a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+
       {sandbox.isLoading || connections.isLoading ? (
         <p className="text-muted-foreground">Loading…</p>
       ) : null}

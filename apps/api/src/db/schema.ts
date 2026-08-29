@@ -139,6 +139,10 @@ export const sandboxes = pgTable(
     liveUrl: text('live_url'),
     /** Hash of the platform-issued secret the repo's workflow presents to the deploy webhook. */
     deploySecretHash: text('deploy_secret_hash'),
+    /** The repository's own verdict on its latest commit, refreshed by the deploy watcher. */
+    checkState: text('check_state'),
+    checkCommit: text('check_commit'),
+    checkUrl: text('check_url'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

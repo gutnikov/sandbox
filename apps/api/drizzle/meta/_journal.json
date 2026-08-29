@@ -29,6 +29,13 @@
       "when": 1787994346863,
       "tag": "0003_careful_slayback",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1787995204031,
+      "tag": "0004_condemned_the_stranger",
+      "breakpoints": true
     }
   ]
 }

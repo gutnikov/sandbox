@@ -4,7 +4,7 @@
 - [x] 1.2 Spike: confirm GHCR accepts a GitHub OAuth app access token as a registry password (`docker login ghcr.io`); record the answer in design.md Open Questions and, if it fails, switch decision 6 to the public-image fallback
 - [x] 1.3 Register the Supabase OAuth integration and verify a manual authorization returns tokens that can call `GET /v1/organizations`
 - [x] 1.4 Register the Railway OAuth app with `offline_access` and verify a manual authorization returns a refresh token and that the access token can query `me` on `https://backboard.railway.com/graphql/v2`
-- [ ] 1.5 Introspect the Railway GraphQL schema and write down the exact mutations and argument shapes for project, service-from-image, variables, service domain, custom domain and redeploy; verify each by running it once against a scratch workspace
+- [x] 1.5 Introspect the Railway GraphQL schema and write down the exact mutations and argument shapes for project, service-from-image, variables, service domain, custom domain and redeploy; verify each by running it once against a scratch workspace
 - [x] 1.6 Register the Cloudflare OAuth client (confidential, zone read + DNS edit) and verify a manual authorization can list zones and create a test DNS record
 - [ ] 1.8 Publish the Cloudflare client so users outside the owning account can authorize it: add the `cloudflare_oauth_client_publisher=` TXT record on zerotomvp.xyz, wait for verification (Cloudflare polls up to two days), then switch visibility to public; verify by authorizing from a Cloudflare account that is not a member of the owning account, and settle name, domain and scopes first because the switch is permanent
 - [x] 1.7 Create a bucket in a scratch project with the secret key read from `GET /v1/projects/{ref}/api-keys` against the project's Storage API, confirming the last hop of the credential chain (the Management API itself refuses POST on buckets)
@@ -55,7 +55,7 @@
 - [x] 7.1 Create the public template repository with the placeholder page and a `/health/storage` endpoint reporting storage configuration and bucket reachability; verify it runs locally with and without storage variables
 - [x] 7.2 Add the container build definition honoring the injected port; verify the image builds and serves the page locally
 - [x] 7.3 Add the delivery workflow: build, push `sha-<commit>` and `latest` to GHCR, then call the platform deploy webhook with the digest, skipping the deploy call cleanly when the webhook secret is absent; verify by running it in a scratch repo
-- [ ] 7.4 Verify no credential appears in workflow logs or image layers by inspecting a completed run and running an image history check
+- [x] 7.4 Verify no credential appears in workflow logs or image layers by inspecting a completed run and running an image history check
 
 ## 8. GitHub sandbox provisioning
 
@@ -80,7 +80,7 @@
 - [x] 10.3 Implement healthy-state polling with a visible in-progress state and a timeout that resumes on retry; verify a retry after a forced timeout does not create a second project
 - [x] 10.4 Implement bucket creation treating an existing bucket as success; verify by running the step twice
 - [x] 10.5 Implement credential storage and hand-off to Railway, deferring injection when hosting does not exist yet; verify variables appear on the service in both orderings of the two steps
-- [ ] 10.6 Implement quota and revoked-authorization handling; verify the free-project-limit message and that a revoked token pauses rather than fails the step
+- [x] 10.6 Implement quota and revoked-authorization handling; verify the free-project-limit message and that a revoked token pauses rather than fails the step
 
 ## 11. Railway hosting provisioning
 
@@ -95,7 +95,7 @@
 
 - [x] 12.1 Poll the hosting provider for the sandbox's current deployment and record deploy events; verify a build, a success and a crash each produce one event with the commit they belong to
 - [x] 12.2 Surface deployment state on the project page with a link to the provider's logs; verify a failing deployment shows without the previously running version being replaced
-- [ ] 12.3 Report the repository's own build check alongside the deployment; verify a broken commit is visible on the project page before the hosting build finishes
+- [x] 12.3 Report the repository's own build check alongside the deployment; verify a broken commit is visible on the project page before the hosting build finishes
 - [x] 12.5 Watch the sandbox's default branch and ask hosting to deploy a new commit, since a repository connected without the provider's GitHub App is read-only and never deploys on push; verify a pushed change reaches the live address
 - [x] 12.4 Re-apply the repository connection when a service is found pointing elsewhere; verify a service manually repointed is corrected on the next run
 

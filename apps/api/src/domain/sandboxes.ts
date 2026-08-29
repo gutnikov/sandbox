@@ -70,6 +70,15 @@ export async function buildSandboxView(
         : true,
     ) && Boolean(sandbox.liveUrl);
 
+  const check =
+    sandbox.checkState && sandbox.checkCommit
+      ? {
+          state: sandbox.checkState as 'passing' | 'failing' | 'running',
+          commitSha: sandbox.checkCommit,
+          url: sandbox.checkUrl,
+        }
+      : null;
+
   return {
     id: sandbox.id,
     name: sandbox.name,
@@ -79,5 +88,6 @@ export async function buildSandboxView(
     liveUrl: sandbox.liveUrl,
     hostingUrl: sandbox.hostingUrl,
     isLive,
+    check,
   };
 }

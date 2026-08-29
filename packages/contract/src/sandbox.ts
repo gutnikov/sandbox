@@ -77,6 +77,14 @@ export const StepView = z.object({
 });
 export type StepView = z.infer<typeof StepView>;
 
+/** The repository's own verdict on the latest commit, before hosting has finished with it. */
+export const CheckView = z.object({
+  state: z.enum(['passing', 'failing', 'running']),
+  commitSha: z.string(),
+  url: z.string().url().nullable(),
+});
+export type CheckView = z.infer<typeof CheckView>;
+
 export const SandboxView = z.object({
   id: z.string(),
   name: z.string(),
@@ -89,6 +97,8 @@ export const SandboxView = z.object({
   hostingUrl: z.string().url().nullable(),
   /** True only when the deployment runs, the domain verifies, and storage is wired. */
   isLive: z.boolean(),
+  /** Null until the repository has reported on a commit. */
+  check: CheckView.nullable(),
 });
 export type SandboxView = z.infer<typeof SandboxView>;
 

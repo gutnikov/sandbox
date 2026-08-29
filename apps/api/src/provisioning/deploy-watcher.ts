@@ -38,6 +38,57 @@ export async function watchDeployments(deps: DeployWatcherDeps): Promise<number>
   return triggered;
 }
 
+interface CheckRun {
+  status: string;
+  conclusion: string | null;
+  html_url: string | null;
+}
+
+/** Reads the checks GitHub ran on a commit and reduces them to one verdict. */
+async function refreshCheck(
+  deps: DeployWatcherDeps,
+  sandbox: typeof sandboxes.$inferSelect,
+  repo: string,
+  commit: string,
+): Promise<void> {
+  const runs = await callProvider(
+    deps,
+    { userId: sandbox.userId, provider: 'github' },
+    async (token) => {
+      const { body } = await githubRequest<{ check_runs: CheckRun[] }>(
+        token,
+        { path: `/repos/${repo}/commits/${commit}/check-runs` },
+        deps.fetchImpl,
+      );
+      return body?.check_runs ?? [];
+    },
+  );
+
+  if (runs.length === 0) return;
+
+  const failing = runs.find(
+    (run) =>
+      run.status === 'completed' &&
+      run.conclusion !== null &&
+      run.conclusion !== 'success' &&
+      run.conclusion !== 'skipped',
+  );
+  const running = runs.find((run) => run.status !== 'completed');
+  const state = failing ? 'failing' : running ? 'running' : 'passing';
+
+  if (sandbox.checkCommit === commit && sandbox.checkState === state) return;
+
+  await deps.db
+    .update(sandboxes)
+    .set({
+      checkState: state,
+      checkCommit: commit,
+      checkUrl: (failing ?? running ?? runs[0])?.html_url ?? null,
+      updatedAt: new Date(),
+    })
+    .where(eq(sandboxes.id, sandbox.id));
+}
+
 async function syncSandbox(
   deps: DeployWatcherDeps,
   sandbox: typeof sandboxes.$inferSelect,
@@ -62,6 +113,9 @@ async function syncSandbox(
     },
   );
   if (!head) return false;
+
+  // The repository's own verdict arrives minutes before hosting finishes, so it is worth showing.
+  await refreshCheck(deps, sandbox, repo.externalId, head);
 
   const [latest] = await deps.db
     .select()
