@@ -54,7 +54,8 @@ function fakeRegistry(behaviour: FakeBehaviour = {}): ProviderRegistry {
       exchangeCode: behaviour.exchangeCode ?? (async () => tokens),
       refresh: async () => tokens,
       identify:
-        behaviour.identify ?? (async () => ({ ref: '591657', label: 'octocat', avatarUrl: null })),
+        behaviour.identify ??
+        (async () => ({ ref: '999000591', label: 'octocat', avatarUrl: null })),
       checkAccess: behaviour.checkAccess ?? (async () => ({ ok: true }) as const),
     }) as unknown as ProviderAdapter;
 
@@ -104,7 +105,7 @@ describe.skipIf(!databaseUrl)('sign in with GitHub', () => {
 
   afterAll(async () => {
     if (db) {
-      await db.delete(users).where(eq(users.githubUserId, 591657n));
+      await db.delete(users).where(eq(users.githubUserId, 999000591n));
       await db.delete(users).where(eq(users.githubUserId, 999001n));
     }
   });
@@ -134,7 +135,7 @@ describe.skipIf(!databaseUrl)('sign in with GitHub', () => {
     expect(cookie).toContain('z2m_session=');
     expect(cookie).toContain('HttpOnly');
 
-    const [user] = await db.select().from(users).where(eq(users.githubUserId, 591657n));
+    const [user] = await db.select().from(users).where(eq(users.githubUserId, 999000591n));
     expect(user?.githubLogin).toBe('octocat');
   });
 
@@ -143,12 +144,12 @@ describe.skipIf(!databaseUrl)('sign in with GitHub', () => {
     await signIn(app);
 
     const renamed = appWith(
-      { identify: async () => ({ ref: '591657', label: 'octocat-renamed', avatarUrl: null }) },
+      { identify: async () => ({ ref: '999000591', label: 'octocat-renamed', avatarUrl: null }) },
       db,
     );
     await signIn(renamed);
 
-    const rows = await db.select().from(users).where(eq(users.githubUserId, 591657n));
+    const rows = await db.select().from(users).where(eq(users.githubUserId, 999000591n));
     expect(rows).toHaveLength(1);
     expect(rows[0]!.githubLogin).toBe('octocat-renamed');
   });
@@ -185,6 +186,10 @@ describe.skipIf(!databaseUrl)('authorization failures', () => {
 
   beforeEach(() => {
     db ??= createDatabase(databaseUrl!, { max: 1 });
+  });
+
+  afterAll(async () => {
+    if (db) await db.delete(users).where(eq(users.githubUserId, 999000591n));
   });
 
   it('explains a denial and creates nothing', async () => {
@@ -271,6 +276,10 @@ describe.skipIf(!databaseUrl)('connections endpoint', () => {
 
   beforeEach(() => {
     db ??= createDatabase(databaseUrl!, { max: 1 });
+  });
+
+  afterAll(async () => {
+    if (db) await db.delete(users).where(eq(users.githubUserId, 999000591n));
   });
 
   it('refuses an anonymous caller', async () => {

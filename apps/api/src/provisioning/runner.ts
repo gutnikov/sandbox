@@ -3,7 +3,14 @@ import type { StepId } from '@zerotomvp/contract';
 import type { Database } from '../db/client.js';
 import { sandboxes } from '../db/schema.js';
 import type { Logger } from '../lib/logger.js';
-import { claimNextStep, failStep, requeueDueSteps, succeedStep, type StepRow } from './steps.js';
+import {
+  claimNextStep,
+  failStep,
+  reclaimStuckSteps,
+  requeueDueSteps,
+  succeedStep,
+  type StepRow,
+} from './steps.js';
 
 export interface StepContext {
   sandboxId: string;
@@ -28,6 +35,8 @@ export interface RunnerDeps {
   intervalMs?: number;
   /** Narrows the loop to one sandbox - used to push a retried sandbox forward immediately. */
   sandboxId?: string;
+  /** How long a step may stay `running` before it is assumed abandoned. */
+  staleAfterMs?: number;
 }
 
 export interface Runner {
@@ -38,7 +47,15 @@ export interface Runner {
 }
 
 export function createRunner(deps: RunnerDeps): Runner {
-  const { db, log, handlers, now = () => new Date(), intervalMs = 2000, sandboxId } = deps;
+  const {
+    db,
+    log,
+    handlers,
+    now = () => new Date(),
+    intervalMs = 2000,
+    sandboxId,
+    staleAfterMs,
+  } = deps;
   let timer: NodeJS.Timeout | null = null;
   let running = false;
   let inFlight: Promise<unknown> = Promise.resolve();
@@ -46,7 +63,7 @@ export function createRunner(deps: RunnerDeps): Runner {
   async function execute(row: StepRow): Promise<void> {
     const handler = handlers[row.step];
     if (!handler) {
-      // An unimplemented step is a platform gap, not a user problem: leave it failed and loud.
+      // Unreachable while claiming filters by handler, but a step must never sit `running`.
       await failStep({ db, now }, { row, error: new Error(`no handler for step ${row.step}`) });
       return;
     }
@@ -76,8 +93,13 @@ export function createRunner(deps: RunnerDeps): Runner {
   }
 
   async function runOnce(): Promise<boolean> {
+    const reclaimed = await reclaimStuckSteps({ db, now }, { staleAfterMs });
+    if (reclaimed) log.warn({ reclaimed }, 'returned abandoned steps to the queue');
     await requeueDueSteps({ db, now });
-    const row = await claimNextStep({ db, now }, { sandboxId });
+    const row = await claimNextStep(
+      { db, now },
+      { sandboxId, steps: Object.keys(handlers) as StepId[] },
+    );
     if (!row) return false;
     await execute(row);
     return true;

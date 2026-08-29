@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "check:providers": "tsx --env-file-if-exists=.env scripts/check-providers.ts",
-    "oauth:probe": "tsx --env-file-if-exists=.env scripts/oauth-probe.ts"
+    "oauth:probe": "tsx --env-file-if-exists=.env scripts/oauth-probe.ts",
+    "provision:once": "tsx --env-file-if-exists=.env scripts/provision-once.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.6",
@@ -21,11 +22,13 @@
     "@zerotomvp/providers": "workspace:*",
     "drizzle-orm": "^0.44.6",
     "hono": "^4.10.3",
+    "libsodium-wrappers": "^0.8.4",
     "pino": "^9.13.1",
     "postgres": "^3.4.7",
     "zod": "^4.1.13"
   },
   "devDependencies": {
+    "@types/libsodium-wrappers": "^0.8.2",
     "@types/node": "^22.18.9",
     "drizzle-kit": "^0.31.6",
     "tsx": "^4.20.6",

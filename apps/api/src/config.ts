@@ -49,6 +49,9 @@ export type Config = z.infer<typeof Env> & {
   /** Where the provider sends the user back. Registered with the provider verbatim. */
   redirectUri(provider: ProviderId): string;
   isProviderEnabled(provider: ProviderId): boolean;
+  /** False for localhost: a GitHub runner cannot call back into a laptop. */
+  isPubliclyReachable: boolean;
+  deployWebhookUrl: string;
 };
 
 const credentialKeys = {
@@ -76,9 +79,13 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     return { clientId, clientSecret };
   };
 
+  const appHost = new URL(env.APP_URL).hostname;
+
   return {
     ...env,
     isProduction: env.NODE_ENV === 'production',
+    isPubliclyReachable: !['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(appHost),
+    deployWebhookUrl: `${env.APP_URL.replace(/\/$/, '')}/api/hooks/deploy`,
     providerCredentials,
     isProviderEnabled: (provider) => providerCredentials(provider) !== null,
     redirectUri: (provider) => `${env.APP_URL.replace(/\/$/, '')}/api/auth/${provider}/callback`,

@@ -3,8 +3,12 @@ import type { CredentialDeps } from '../oauth/credentials.js';
 import { callProvider } from '../oauth/credentials.js';
 import { findResource, reconcileOrCreate } from './idempotency.js';
 import { githubRequest, type GithubRepo } from './github-api.js';
+import { enableActions, putSecret, putVariable } from './github-config.js';
+import { generateSecret, hashSecret } from '../lib/crypto.js';
+import { sandboxes } from '../db/schema.js';
 import { UserActionRequiredError } from './errors.js';
 import type { Database } from '../db/client.js';
+import { eq } from 'drizzle-orm';
 
 /** Marks a repository as ours, so a retry can recognize one a lost response left behind. */
 export const SANDBOX_MARKER = 'Created by zerotomvp';
@@ -17,6 +21,10 @@ export function repoNameCandidates(base = 'sandbox', limit = 20): string[] {
 export interface GithubProvisioningDeps extends CredentialDeps {
   db: Database;
   templateRepo: string;
+  /** Where the sandbox's workflow reports a published image. */
+  deployWebhookUrl: string;
+  /** False on a laptop: the runner cannot call back, so no deploy secret is issued. */
+  webhookReachable: boolean;
   fetchImpl?: typeof globalThis.fetch;
 }
 
@@ -27,7 +35,14 @@ export function createGithubRepoStep(deps: GithubProvisioningDeps) {
     // What we already recorded is the cheapest and most reliable answer: no token, no call,
     // no chance of creating a second repository.
     const recorded = await findResource(deps.db, context.sandboxId, 'github_repo');
-    if (recorded) return { resourceRef: recorded.externalId };
+    if (recorded) {
+      // Configuration is re-applied on every run: later steps produce values the workflow needs,
+      // and writing them again is cheap next to a sandbox that silently never deploys.
+      await callProvider(deps, { userId: context.userId, provider: 'github' }, (accessToken) =>
+        configureRepository(accessToken, recorded.externalId, context.sandboxId),
+      );
+      return { resourceRef: recorded.externalId };
+    }
 
     const [templateOwner, templateName] = deps.templateRepo.split('/');
     if (!templateOwner || !templateName) {
@@ -74,8 +89,42 @@ export function createGithubRepoStep(deps: GithubProvisioningDeps) {
       },
     );
 
+    await callProvider(deps, { userId: context.userId, provider: 'github' }, (accessToken) =>
+      configureRepository(accessToken, result.resource.externalId, context.sandboxId),
+    );
+
     return { resourceRef: result.resource.externalId };
   };
+
+  /** Everything the repository needs to build and report back, applied idempotently. */
+  async function configureRepository(
+    accessToken: string,
+    fullName: string,
+    sandboxId: string,
+  ): Promise<void> {
+    const [owner, repo] = fullName.split('/');
+    if (!owner || !repo) throw new Error(`unexpected repository name ${fullName}`);
+    const target = { accessToken, owner, repo, fetchImpl };
+
+    await enableActions(target);
+
+    if (!deps.webhookReachable) return;
+
+    // The secret is minted once and only ever stored as a hash: if it is lost, it is reissued.
+    const [sandbox] = await deps.db.select().from(sandboxes).where(eq(sandboxes.id, sandboxId));
+    if (!sandbox) throw new Error('sandbox disappeared while configuring the repository');
+
+    if (!sandbox.deploySecretHash) {
+      const secret = generateSecret();
+      await deps.db
+        .update(sandboxes)
+        .set({ deploySecretHash: hashSecret(secret), updatedAt: new Date() })
+        .where(eq(sandboxes.id, sandboxId));
+      await putSecret(target, 'ZEROTOMVP_DEPLOY_SECRET', secret);
+    }
+
+    await putVariable(target, 'ZEROTOMVP_DEPLOY_URL', deps.deployWebhookUrl);
+  }
 
   async function login(accessToken: string): Promise<string> {
     const { body } = await githubRequest<{ login: string }>(

@@ -19,7 +19,8 @@
     "db:up": "docker compose up -d postgres || docker-compose up -d postgres",
     "db:down": "docker compose down || docker-compose down",
     "check:providers": "pnpm --filter @zerotomvp/api check:providers",
-    "oauth:probe": "pnpm --filter @zerotomvp/api oauth:probe"
+    "oauth:probe": "pnpm --filter @zerotomvp/api oauth:probe",
+    "provision:once": "pnpm --filter @zerotomvp/api provision:once"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

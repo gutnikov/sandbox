@@ -70,8 +70,10 @@ export async function refreshReadiness(
  */
 export async function claimNextStep(
   { db, now = () => new Date() }: StepDeps,
-  scope: { sandboxId?: string } = {},
+  scope: { sandboxId?: string; steps?: readonly StepId[] } = {},
 ): Promise<StepRow | null> {
+  // Claiming a step nobody can execute would burn its attempts on a platform gap.
+  if (scope.steps && scope.steps.length === 0) return null;
   // Raw SQL bypasses drizzle's column mapping, so timestamps are passed as ISO text and cast.
   const current = now().toISOString();
   const rows = await db.execute<StepRow>(sql`
@@ -80,6 +82,14 @@ export async function claimNextStep(
       where state = 'pending'
         and (next_attempt_at is null or next_attempt_at <= ${current}::timestamptz)
         ${scope.sandboxId ? sql`and sandbox_id = ${scope.sandboxId}::uuid` : sql``}
+        ${
+          scope.steps
+            ? sql`and step in ${sql`(${sql.join(
+                scope.steps.map((step) => sql`${step}`),
+                sql`, `,
+              )})`}`
+            : sql``
+        }
       order by updated_at
       for update skip locked
       limit 1
@@ -191,6 +201,30 @@ export async function retryStep(
     )
     .returning({ id: provisioningSteps.id });
   return rows.length > 0;
+}
+
+/**
+ * A worker that died mid-step leaves the row `running` and nobody would ever claim it again.
+ * Returning it to the queue is what makes provisioning survive a restart (specs/project-workspace:
+ * a step continues unaffected when the user leaves, and the platform may restart under them).
+ * The attempt is already counted, so a step that reliably kills its worker still backs off.
+ */
+export async function reclaimStuckSteps(
+  { db, now = () => new Date() }: StepDeps,
+  { staleAfterMs = 15 * 60_000 }: { staleAfterMs?: number } = {},
+): Promise<number> {
+  const cutoff = new Date(now().getTime() - staleAfterMs);
+  const rows = await db
+    .update(provisioningSteps)
+    .set({ state: 'pending', updatedAt: now() })
+    .where(
+      and(
+        eq(provisioningSteps.state, 'running'),
+        sql`${provisioningSteps.updatedAt} < ${cutoff.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ id: provisioningSteps.id });
+  return rows.length;
 }
 
 /** Steps whose backoff has elapsed become runnable again. */

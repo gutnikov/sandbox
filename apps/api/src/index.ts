@@ -15,7 +15,12 @@ const runner = createRunner({
   db: services.db,
   log,
   handlers: {
-    github_repo: createGithubRepoStep({ ...services, templateRepo: config.TEMPLATE_REPO }),
+    github_repo: createGithubRepoStep({
+      ...services,
+      templateRepo: config.TEMPLATE_REPO,
+      deployWebhookUrl: config.deployWebhookUrl,
+      webhookReachable: config.isPubliclyReachable,
+    }),
   },
 });
 runner.start();

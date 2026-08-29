@@ -18,6 +18,7 @@ import {
   ensureSteps,
   failStep,
   listSteps,
+  reclaimStuckSteps,
   requeueDueSteps,
   retryStep,
   succeedStep,
@@ -198,6 +199,36 @@ describe.skipIf(!databaseUrl)('step machine', () => {
       .where(eq(provisioningSteps.id, row.id));
     expect(stored!.state).toBe('paused_needs_reconnect');
     expect(stored!.nextAttemptAt).toBeNull();
+  });
+
+  it('returns a step abandoned by a dead worker to the queue', async () => {
+    const claimed = (await claimNextStep({ db }, { sandboxId }))!;
+    // The worker died here: the row stays `running` with nobody to finish it.
+    await db
+      .update(provisioningSteps)
+      .set({ updatedAt: new Date(Date.now() - 30 * 60_000) })
+      .where(eq(provisioningSteps.id, claimed.id));
+
+    await expect(reclaimStuckSteps({ db })).resolves.toBeGreaterThan(0);
+
+    const [row] = await db
+      .select()
+      .from(provisioningSteps)
+      .where(eq(provisioningSteps.id, claimed.id));
+    expect(row!.state).toBe('pending');
+    // The attempt is kept, so a step that keeps killing its worker still backs off.
+    expect(row!.attempt).toBe(1);
+  });
+
+  it('leaves a step that is merely slow alone', async () => {
+    const claimed = (await claimNextStep({ db }, { sandboxId }))!;
+    await expect(reclaimStuckSteps({ db })).resolves.toBe(0);
+
+    const [row] = await db
+      .select()
+      .from(provisioningSteps)
+      .where(eq(provisioningSteps.id, claimed.id));
+    expect(row!.state).toBe('running');
   });
 
   it('retries a paused step on request', async () => {
@@ -414,13 +445,29 @@ describe.skipIf(!databaseUrl)('runner', () => {
     expect(steps.find((s) => s.id === 'supabase_project')?.state).toBe('succeeded');
   });
 
-  it('fails loudly when a step has no handler', async () => {
+  it('leaves steps it cannot execute alone instead of burning their attempts', async () => {
     const runner = createRunner({ db, log, sandboxId, handlers: {} });
-    await runner.runOnce();
+
+    await expect(runner.runOnce()).resolves.toBe(false);
 
     const steps = await listSteps({ db }, sandboxId);
-    const failed = steps.filter((step) => step.state === 'failed');
-    expect(failed).toHaveLength(1);
-    expect(failed[0]!.failure?.blame).toBe('platform');
+    expect(steps.some((step) => step.state === 'failed')).toBe(false);
+    expect(steps.find((step) => step.id === 'github_repo')?.state).toBe('pending');
+  });
+
+  it('claims only the steps it has a handler for', async () => {
+    const runner = createRunner({
+      db,
+      log,
+      sandboxId,
+      handlers: { supabase_project: async () => ({}) },
+    });
+
+    expect(await runner.runOnce()).toBe(true);
+    expect(await runner.runOnce()).toBe(false);
+
+    const steps = await listSteps({ db }, sandboxId);
+    expect(steps.find((step) => step.id === 'supabase_project')?.state).toBe('succeeded');
+    expect(steps.find((step) => step.id === 'github_repo')?.state).toBe('pending');
   });
 });

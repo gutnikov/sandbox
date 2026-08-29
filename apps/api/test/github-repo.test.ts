@@ -76,10 +76,16 @@ describe.skipIf(!databaseUrl)('github repository provisioning', () => {
     if (db) await db.delete(users).where(eq(users.githubLogin, 'repo-test'));
   });
 
-  function stepWith(handler: (url: string, init?: RequestInit) => Response) {
-    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) =>
-      handler(String(input), init),
-    );
+  function stepWith(
+    handler: (url: string, init?: RequestInit) => Response,
+    webhookReachable = false,
+  ) {
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      // Enabling Actions happens on every run; tests that care assert on the call itself.
+      if (url.includes('/actions/permissions')) return new Response(null, { status: 204 });
+      return handler(url, init);
+    });
     const step = createGithubRepoStep({
       db,
       cipher,
@@ -87,6 +93,8 @@ describe.skipIf(!databaseUrl)('github repository provisioning', () => {
       limiter,
       clients,
       templateRepo: 'gutnikov/sandbox-template',
+      deployWebhookUrl: 'https://zerotomvp.xyz/api/hooks/deploy',
+      webhookReachable,
       fetchImpl: fetchImpl as never,
     });
     return { step, fetchImpl };
@@ -121,12 +129,14 @@ describe.skipIf(!databaseUrl)('github repository provisioning', () => {
     });
     await step(context());
 
-    const { step: again, fetchImpl } = stepWith(() => json({}, 500));
+    const { step: again, fetchImpl } = stepWith((url) =>
+      url.endsWith('/user') ? json({ login: 'octocat' }) : json({}, 500),
+    );
     const outcome = await again(context());
 
     expect(outcome.resourceRef).toBe('octocat/sandbox');
-    // Nothing was asked of GitHub the second time.
-    expect(fetchImpl).not.toHaveBeenCalled();
+    // Configuration is re-applied, but nothing is generated a second time.
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/generate'))).toBe(false);
   });
 
   it('takes the next name when the first is taken by an unrelated repository', async () => {
@@ -190,6 +200,76 @@ describe.skipIf(!databaseUrl)('github repository provisioning', () => {
       .from(sandboxResources)
       .where(eq(sandboxResources.sandboxId, sandboxId));
     expect(recorded!.externalId).toBe('octocat/sandbox');
+  });
+
+  it('enables Actions on the repository it provisioned', async () => {
+    const { step, fetchImpl } = stepWith((url) => {
+      if (url.endsWith('/user')) return json({ login: 'octocat' });
+      if (url.includes('/repos/octocat/sandbox')) return json({ message: 'Not Found' }, 404);
+      if (url.includes('/generate')) return json(repo('sandbox'), 201);
+      return json({}, 500);
+    });
+
+    await step(context());
+
+    const call = fetchImpl.mock.calls.find(([url]) => String(url).includes('/actions/permissions'));
+    expect(call).toBeDefined();
+    expect((call![1] as RequestInit).method).toBe('PUT');
+  });
+
+  it('issues no deploy secret while the platform is unreachable from a runner', async () => {
+    const { step, fetchImpl } = stepWith((url) => {
+      if (url.endsWith('/user')) return json({ login: 'octocat' });
+      if (url.includes('/repos/octocat/sandbox')) return json({ message: 'Not Found' }, 404);
+      if (url.includes('/generate')) return json(repo('sandbox'), 201);
+      return json({}, 500);
+    });
+
+    await step(context());
+
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/actions/secrets'))).toBe(
+      false,
+    );
+    const [row] = await db.select().from(sandboxes).where(eq(sandboxes.id, sandboxId));
+    expect(row!.deploySecretHash).toBeNull();
+  });
+
+  it('seals the deploy secret and points the workflow at the platform', async () => {
+    const written: Record<string, unknown> = {};
+    const { step } = stepWith((url, init) => {
+      if (url.endsWith('/user')) return json({ login: 'octocat' });
+      if (url.includes('/repos/octocat/sandbox') && !url.includes('/actions'))
+        return json({ message: 'Not Found' }, 404);
+      if (url.includes('/generate')) return json(repo('sandbox'), 201);
+      if (url.endsWith('/actions/secrets/public-key')) {
+        // A throwaway curve25519 public key, base64 as GitHub returns it.
+        return json({ key_id: '1', key: 'eXHDbCJ6E6lzHV0nRRXvKMSFq6BFOBTiVIB4iSKmMEE=' });
+      }
+      if (url.includes('/actions/secrets/')) {
+        written.secret = JSON.parse(String((init as RequestInit).body));
+        return new Response(null, { status: 201 });
+      }
+      if (url.endsWith('/actions/variables')) {
+        written.variable = JSON.parse(String((init as RequestInit).body));
+        return new Response(null, { status: 201 });
+      }
+      return json({}, 500);
+    }, true);
+
+    await step(context());
+
+    const secret = written.secret as { encrypted_value: string; key_id: string };
+    expect(secret.key_id).toBe('1');
+    expect(secret.encrypted_value.length).toBeGreaterThan(40);
+    expect(written.variable).toEqual({
+      name: 'ZEROTOMVP_DEPLOY_URL',
+      value: 'https://zerotomvp.xyz/api/hooks/deploy',
+    });
+
+    const [row] = await db.select().from(sandboxes).where(eq(sandboxes.id, sandboxId));
+    // Only the hash is kept: the secret itself exists once, on its way to GitHub.
+    expect(row!.deploySecretHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(secret)).not.toContain(row!.deploySecretHash);
   });
 
   it('turns a rate limit into a scheduled retry', async () => {

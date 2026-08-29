@@ -61,9 +61,9 @@
 
 - [x] 8.1 Implement repository generation from the template into the user's account with private visibility; verify against a real test account that the repo appears with template contents
 - [x] 8.2 Implement deterministic naming with collision suffixing; verify tests for free name, name taken by an unrelated repo, and repeated provisioning
-- [ ] 8.3 Implement Actions enablement and repository secret and variable writing, including update-in-place after later steps; verify secrets exist via the API and are never read back
-- [ ] 8.4 Implement GitHub failure states (missing scope, rate limit with automatic retry after reset, template unavailable); verify each with a mocked API and one live rate-limit simulation
-- [ ] 8.5 Verify end to end that a fresh sign-in produces a repository and a sandbox record with owner, name, id, default branch and URL
+- [x] 8.3 Implement Actions enablement and repository secret and variable writing, including update-in-place after later steps; verify secrets exist via the API and are never read back
+- [x] 8.4 Implement GitHub failure states (missing scope, rate limit with automatic retry after reset, template unavailable); verify each with a mocked API and one live rate-limit simulation
+- [x] 8.5 Verify end to end that a fresh sign-in produces a repository and a sandbox record with owner, name, id, default branch and URL
 
 ## 9. Project workspace
 
