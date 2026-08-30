@@ -151,8 +151,9 @@ export function createRailwayServiceStep(deps: RailwayProvisioningDeps) {
         },
 
         async create() {
-          // Deliberately sourceless: Railway rejects private registry credentials below its Pro
-          // plan, so the repository's workflow uploads the build instead of Railway pulling it.
+          // Created without a source and pointed at the repository separately below. Passing the
+          // repo here would fold an operation that can be refused - Railway answers 400 for a
+          // repository it cannot read - into the one call that must not be retried blindly.
           const created = await query<{ serviceCreate: { id: string; name: string } }>(
             `mutation($input:ServiceCreateInput!){ serviceCreate(input:$input){ id name } }`,
             {
@@ -229,7 +230,9 @@ export function createRailwayServiceStep(deps: RailwayProvisioningDeps) {
         },
       );
 
-      // Railway reads the repository itself and redeploys on every push. Connecting is
+      // Railway reads the repository itself, but is never told when it changes: a public-repo
+      // connection does not install Railway's GitHub App, so a push alone deploys nothing and
+      // asking for the new commit is the platform's job (see deploy-watcher.ts). Connecting is
       // idempotent, and re-running it is how a service recovers from being pointed elsewhere.
       await query(
         `mutation($id:String!,$input:ServiceConnectInput!){ serviceConnect(id:$id, input:$input){ id } }`,
